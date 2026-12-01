@@ -51,6 +51,22 @@ public final class DayTodayDao_Impl implements DayTodayDao {
 
   private final SharedSQLiteStatement __preparedStmtOfIncrementBehaviorUsage;
 
+  private final SharedSQLiteStatement __preparedStmtOfDecrementBehaviorUsage;
+
+  private final SharedSQLiteStatement __preparedStmtOfSetBehaviorUsageCount;
+
+  private final SharedSQLiteStatement __preparedStmtOfDeleteLogsForBehavior;
+
+  private final SharedSQLiteStatement __preparedStmtOfDeleteMetricForBehavior;
+
+  private final SharedSQLiteStatement __preparedStmtOfDeleteBehaviorById;
+
+  private final SharedSQLiteStatement __preparedStmtOfReassignBehaviorLogs;
+
+  private final SharedSQLiteStatement __preparedStmtOfDeleteLogsForBehaviorOnDate;
+
+  private final SharedSQLiteStatement __preparedStmtOfDeleteBehaviorLogById;
+
   private final SharedSQLiteStatement __preparedStmtOfClearPredictiveMetrics;
 
   private final SharedSQLiteStatement __preparedStmtOfClearBehaviorLogs;
@@ -175,6 +191,70 @@ public final class DayTodayDao_Impl implements DayTodayDao {
       @NonNull
       public String createQuery() {
         final String _query = "UPDATE behaviors SET usage_count = usage_count + 1 WHERE id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfDecrementBehaviorUsage = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "UPDATE behaviors SET usage_count = MAX(0, usage_count - 1) WHERE id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfSetBehaviorUsageCount = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "UPDATE behaviors SET usage_count = ? WHERE id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfDeleteLogsForBehavior = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM behavior_logs WHERE behavior_id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfDeleteMetricForBehavior = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM behavior_predictive_metrics WHERE behavior_id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfDeleteBehaviorById = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM behaviors WHERE id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfReassignBehaviorLogs = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "UPDATE behavior_logs SET behavior_id = ? WHERE behavior_id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfDeleteLogsForBehaviorOnDate = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM behavior_logs WHERE run_date = ? AND behavior_id = ?";
+        return _query;
+      }
+    };
+    this.__preparedStmtOfDeleteBehaviorLogById = new SharedSQLiteStatement(__db) {
+      @Override
+      @NonNull
+      public String createQuery() {
+        final String _query = "DELETE FROM behavior_logs WHERE id = ?";
         return _query;
       }
     };
@@ -477,6 +557,24 @@ public final class DayTodayDao_Impl implements DayTodayDao {
   }
 
   @Override
+  public Object deleteBehaviorCompletely(final String behaviorId,
+      final Continuation<? super Unit> $completion) {
+    return RoomDatabaseKt.withTransaction(__db, (__cont) -> DayTodayDao.DefaultImpls.deleteBehaviorCompletely(DayTodayDao_Impl.this, behaviorId, __cont), $completion);
+  }
+
+  @Override
+  public Object mergeBehaviorInto(final String sourceBehaviorId, final String targetBehaviorId,
+      final Continuation<? super Unit> $completion) {
+    return RoomDatabaseKt.withTransaction(__db, (__cont) -> DayTodayDao.DefaultImpls.mergeBehaviorInto(DayTodayDao_Impl.this, sourceBehaviorId, targetBehaviorId, __cont), $completion);
+  }
+
+  @Override
+  public Object removeAllLogsForBehaviorOnDate(final String runDate, final String behaviorId,
+      final Continuation<? super List<BehaviorLogEntity>> $completion) {
+    return RoomDatabaseKt.withTransaction(__db, (__cont) -> DayTodayDao.DefaultImpls.removeAllLogsForBehaviorOnDate(DayTodayDao_Impl.this, runDate, behaviorId, __cont), $completion);
+  }
+
+  @Override
   public Object restoreFullSnapshot(final List<DailyRunEntity> runs,
       final List<BehaviorEntity> behaviors, final List<BehaviorLogEntity> logs,
       final List<RegionalMapTileEntity> tiles, final List<BehaviorPredictiveMetricEntity> metrics,
@@ -565,6 +663,220 @@ public final class DayTodayDao_Impl implements DayTodayDao {
           }
         } finally {
           __preparedStmtOfIncrementBehaviorUsage.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object decrementBehaviorUsage(final String behaviorId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfDecrementBehaviorUsage.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, behaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfDecrementBehaviorUsage.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object setBehaviorUsageCount(final String behaviorId, final int usageCount,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfSetBehaviorUsageCount.acquire();
+        int _argIndex = 1;
+        _stmt.bindLong(_argIndex, usageCount);
+        _argIndex = 2;
+        _stmt.bindString(_argIndex, behaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfSetBehaviorUsageCount.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object deleteLogsForBehavior(final String behaviorId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfDeleteLogsForBehavior.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, behaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfDeleteLogsForBehavior.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object deleteMetricForBehavior(final String behaviorId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfDeleteMetricForBehavior.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, behaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfDeleteMetricForBehavior.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object deleteBehaviorById(final String behaviorId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfDeleteBehaviorById.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, behaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfDeleteBehaviorById.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object reassignBehaviorLogs(final String sourceBehaviorId, final String targetBehaviorId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfReassignBehaviorLogs.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, targetBehaviorId);
+        _argIndex = 2;
+        _stmt.bindString(_argIndex, sourceBehaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfReassignBehaviorLogs.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object deleteLogsForBehaviorOnDate(final String runDate, final String behaviorId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfDeleteLogsForBehaviorOnDate.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, runDate);
+        _argIndex = 2;
+        _stmt.bindString(_argIndex, behaviorId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfDeleteLogsForBehaviorOnDate.release(_stmt);
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object deleteBehaviorLogById(final String logId,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        final SupportSQLiteStatement _stmt = __preparedStmtOfDeleteBehaviorLogById.acquire();
+        int _argIndex = 1;
+        _stmt.bindString(_argIndex, logId);
+        try {
+          __db.beginTransaction();
+          try {
+            _stmt.executeUpdateDelete();
+            __db.setTransactionSuccessful();
+            return Unit.INSTANCE;
+          } finally {
+            __db.endTransaction();
+          }
+        } finally {
+          __preparedStmtOfDeleteBehaviorLogById.release(_stmt);
         }
       }
     }, $completion);
@@ -1600,6 +1912,37 @@ public final class DayTodayDao_Impl implements DayTodayDao {
   }
 
   @Override
+  public Object countLogsForBehavior(final String behaviorId,
+      final Continuation<? super Integer> $completion) {
+    final String _sql = "SELECT COUNT(*) FROM behavior_logs WHERE behavior_id = ?";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 1);
+    int _argIndex = 1;
+    _statement.bindString(_argIndex, behaviorId);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<Integer>() {
+      @Override
+      @NonNull
+      public Integer call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final Integer _result;
+          if (_cursor.moveToFirst()) {
+            final int _tmp;
+            _tmp = _cursor.getInt(0);
+            _result = _tmp;
+          } else {
+            _result = 0;
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
   public Flow<List<BehaviorLogWithTitle>> observeLogsForRun(final String runDate) {
     final String _sql = "\n"
             + "        SELECT bl.id, bl.run_date, bl.behavior_id, b.title, b.category, bl.logged_at, bl.impulse_applied\n"
@@ -1707,6 +2050,142 @@ public final class DayTodayDao_Impl implements DayTodayDao {
     final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 1);
     int _argIndex = 1;
     _statement.bindString(_argIndex, runDate);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<List<BehaviorLogEntity>>() {
+      @Override
+      @NonNull
+      public List<BehaviorLogEntity> call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfRunDate = CursorUtil.getColumnIndexOrThrow(_cursor, "run_date");
+          final int _cursorIndexOfBehaviorId = CursorUtil.getColumnIndexOrThrow(_cursor, "behavior_id");
+          final int _cursorIndexOfLoggedAt = CursorUtil.getColumnIndexOrThrow(_cursor, "logged_at");
+          final int _cursorIndexOfImpulseApplied = CursorUtil.getColumnIndexOrThrow(_cursor, "impulse_applied");
+          final List<BehaviorLogEntity> _result = new ArrayList<BehaviorLogEntity>(_cursor.getCount());
+          while (_cursor.moveToNext()) {
+            final BehaviorLogEntity _item;
+            final String _tmpId;
+            _tmpId = _cursor.getString(_cursorIndexOfId);
+            final String _tmpRunDate;
+            _tmpRunDate = _cursor.getString(_cursorIndexOfRunDate);
+            final String _tmpBehaviorId;
+            _tmpBehaviorId = _cursor.getString(_cursorIndexOfBehaviorId);
+            final long _tmpLoggedAt;
+            _tmpLoggedAt = _cursor.getLong(_cursorIndexOfLoggedAt);
+            final double _tmpImpulseApplied;
+            _tmpImpulseApplied = _cursor.getDouble(_cursorIndexOfImpulseApplied);
+            _item = new BehaviorLogEntity(_tmpId,_tmpRunDate,_tmpBehaviorId,_tmpLoggedAt,_tmpImpulseApplied);
+            _result.add(_item);
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object getLatestLogOnDate(final String runDate,
+      final Continuation<? super BehaviorLogEntity> $completion) {
+    final String _sql = "SELECT * FROM behavior_logs WHERE run_date = ? ORDER BY logged_at DESC LIMIT 1";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 1);
+    int _argIndex = 1;
+    _statement.bindString(_argIndex, runDate);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<BehaviorLogEntity>() {
+      @Override
+      @Nullable
+      public BehaviorLogEntity call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfRunDate = CursorUtil.getColumnIndexOrThrow(_cursor, "run_date");
+          final int _cursorIndexOfBehaviorId = CursorUtil.getColumnIndexOrThrow(_cursor, "behavior_id");
+          final int _cursorIndexOfLoggedAt = CursorUtil.getColumnIndexOrThrow(_cursor, "logged_at");
+          final int _cursorIndexOfImpulseApplied = CursorUtil.getColumnIndexOrThrow(_cursor, "impulse_applied");
+          final BehaviorLogEntity _result;
+          if (_cursor.moveToFirst()) {
+            final String _tmpId;
+            _tmpId = _cursor.getString(_cursorIndexOfId);
+            final String _tmpRunDate;
+            _tmpRunDate = _cursor.getString(_cursorIndexOfRunDate);
+            final String _tmpBehaviorId;
+            _tmpBehaviorId = _cursor.getString(_cursorIndexOfBehaviorId);
+            final long _tmpLoggedAt;
+            _tmpLoggedAt = _cursor.getLong(_cursorIndexOfLoggedAt);
+            final double _tmpImpulseApplied;
+            _tmpImpulseApplied = _cursor.getDouble(_cursorIndexOfImpulseApplied);
+            _result = new BehaviorLogEntity(_tmpId,_tmpRunDate,_tmpBehaviorId,_tmpLoggedAt,_tmpImpulseApplied);
+          } else {
+            _result = null;
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object getLatestLogForBehaviorOnDate(final String runDate, final String behaviorId,
+      final Continuation<? super BehaviorLogEntity> $completion) {
+    final String _sql = "SELECT * FROM behavior_logs WHERE run_date = ? AND behavior_id = ? ORDER BY logged_at DESC LIMIT 1";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 2);
+    int _argIndex = 1;
+    _statement.bindString(_argIndex, runDate);
+    _argIndex = 2;
+    _statement.bindString(_argIndex, behaviorId);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<BehaviorLogEntity>() {
+      @Override
+      @Nullable
+      public BehaviorLogEntity call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfRunDate = CursorUtil.getColumnIndexOrThrow(_cursor, "run_date");
+          final int _cursorIndexOfBehaviorId = CursorUtil.getColumnIndexOrThrow(_cursor, "behavior_id");
+          final int _cursorIndexOfLoggedAt = CursorUtil.getColumnIndexOrThrow(_cursor, "logged_at");
+          final int _cursorIndexOfImpulseApplied = CursorUtil.getColumnIndexOrThrow(_cursor, "impulse_applied");
+          final BehaviorLogEntity _result;
+          if (_cursor.moveToFirst()) {
+            final String _tmpId;
+            _tmpId = _cursor.getString(_cursorIndexOfId);
+            final String _tmpRunDate;
+            _tmpRunDate = _cursor.getString(_cursorIndexOfRunDate);
+            final String _tmpBehaviorId;
+            _tmpBehaviorId = _cursor.getString(_cursorIndexOfBehaviorId);
+            final long _tmpLoggedAt;
+            _tmpLoggedAt = _cursor.getLong(_cursorIndexOfLoggedAt);
+            final double _tmpImpulseApplied;
+            _tmpImpulseApplied = _cursor.getDouble(_cursorIndexOfImpulseApplied);
+            _result = new BehaviorLogEntity(_tmpId,_tmpRunDate,_tmpBehaviorId,_tmpLoggedAt,_tmpImpulseApplied);
+          } else {
+            _result = null;
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object getLogsForBehaviorOnDate(final String runDate, final String behaviorId,
+      final Continuation<? super List<BehaviorLogEntity>> $completion) {
+    final String _sql = "SELECT * FROM behavior_logs WHERE run_date = ? AND behavior_id = ? ORDER BY logged_at DESC";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 2);
+    int _argIndex = 1;
+    _statement.bindString(_argIndex, runDate);
+    _argIndex = 2;
+    _statement.bindString(_argIndex, behaviorId);
     final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
     return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<List<BehaviorLogEntity>>() {
       @Override

@@ -87,12 +87,15 @@ data class DayTodayUiState(
     val viceDragSecondsRemaining: Float = 0f,
     val weatherDrag: WeatherDragState = WeatherDragState.CLEAR,
     val sceneState: SceneRenderState = SceneRenderState(),
+    val quickBarBehaviors: List<BehaviorEntity> = emptyList(),
+    val pinnedQuickBarIds: Set<String> = emptySet(),
     val quickTapBehaviors: List<BehaviorEntity> = emptyList(),
     val allBehaviors: List<BehaviorEntity> = emptyList(),
 
     // Drawers / Dialogs
     val showMorningCatchUpSheet: Boolean = false,
     val showBehaviorLibrarySheet: Boolean = false,
+    val showQuickBarEditorSheet: Boolean = false,
     val showCreateBehaviorDialog: Boolean = false,
     val showEveningReturnDialog: Boolean = false,
     val showStudyJournalSheet: Boolean = false,
@@ -125,8 +128,33 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         set(value) {
             testPrefs.edit().putLong("test_day_offset_days", value).apply()
         }
+    private val quickBarPrefs = application.getSharedPreferences("daytoday_quick_bar_prefs", Context.MODE_PRIVATE)
+    private val pinnedQuickBarIdsFlow = MutableStateFlow(loadInitialQuickBarIds())
     private var dateStreamsJob: Job? = null
     private var insightsStreamJob: Job? = null
+
+    private fun loadInitialQuickBarIds(): List<String> {
+        val initialized = quickBarPrefs.getBoolean("quick_bar_initialized", false)
+        if (!initialized) {
+            val defaults = listOf("seed_medication", "seed_hygiene", "seed_wind_down")
+            quickBarPrefs.edit()
+                .putBoolean("quick_bar_initialized", true)
+                .putString("pinned_quick_bar_ids_csv", defaults.joinToString(","))
+                .apply()
+            return defaults
+        }
+        val raw = quickBarPrefs.getString("pinned_quick_bar_ids_csv", "").orEmpty()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    private fun savePinnedQuickBarIds(ids: List<String>) {
+        val clean = ids.distinct()
+        quickBarPrefs.edit()
+            .putBoolean("quick_bar_initialized", true)
+            .putString("pinned_quick_bar_ids_csv", clean.joinToString(","))
+            .apply()
+        pinnedQuickBarIdsFlow.value = clean
+    }
 
     init {
         initializeApp()
@@ -201,19 +229,46 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
 
         dateStreamsJob?.cancel()
         dateStreamsJob = viewModelScope.launch {
-            combine(
+            val primaryStream = combine(
                 dao.observeAllBehaviors(),
                 dao.observeRollingBehaviorFrequency(fourteenDaysAgoMs),
-                dao.observeLogsForRun(todayDate),
+                dao.observeLogsForRun(todayDate)
+            ) { allBehaviors, freqRows, todayLogs ->
+                Triple(allBehaviors, freqRows, todayLogs)
+            }
+            val secondaryStream = combine(
                 dao.observeLogsForRun(yesterdayDate),
-                dao.observeAllMapTiles()
-            ) { allBehaviors, freqRows, todayLogs, yesterdayLogs, tiles ->
-                val quickTap = computeQuickTapPalette(allBehaviors, freqRows.map { it.behaviorId })
-                QuadruplePlusTiles(allBehaviors, quickTap, todayLogs, yesterdayLogs, tiles)
+                dao.observeAllMapTiles(),
+                pinnedQuickBarIdsFlow
+            ) { yesterdayLogs, tiles, pinnedIds ->
+                Triple(yesterdayLogs, tiles, pinnedIds)
+            }
+            combine(primaryStream, secondaryStream) { primary, secondary ->
+                val (allBehaviors, freqRows, todayLogs) = primary
+                val (yesterdayLogs, tiles, pinnedIds) = secondary
+                val byId = allBehaviors.associateBy { it.id }
+                val quickBar = pinnedIds.mapNotNull { byId[it] }
+                val pinnedSet = quickBar.map { it.id }.toSet()
+                val quickTap = computeQuickTapPalette(
+                    allBehaviors = allBehaviors,
+                    rankedIds14d = freqRows.map { it.behaviorId },
+                    excludedIds = pinnedSet
+                )
+                QuadruplePlusTiles(
+                    allBehaviors = allBehaviors,
+                    quickBar = quickBar,
+                    pinnedIds = pinnedSet,
+                    quickTap = quickTap,
+                    todayLogs = todayLogs,
+                    yesterdayLogs = yesterdayLogs,
+                    tiles = tiles
+                )
             }.collect { bundle ->
                 _uiState.update { state ->
                     state.copy(
                         allBehaviors = bundle.allBehaviors,
+                        quickBarBehaviors = bundle.quickBar,
+                        pinnedQuickBarIds = bundle.pinnedIds,
                         quickTapBehaviors = bundle.quickTap,
                         todayLogs = bundle.todayLogs,
                         yesterdayLogs = bundle.yesterdayLogs,
@@ -251,6 +306,8 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
 
     private data class QuadruplePlusTiles(
         val allBehaviors: List<BehaviorEntity>,
+        val quickBar: List<BehaviorEntity>,
+        val pinnedIds: Set<String>,
         val quickTap: List<BehaviorEntity>,
         val todayLogs: List<BehaviorLogWithTitle>,
         val yesterdayLogs: List<BehaviorLogWithTitle>,
@@ -259,10 +316,12 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
 
     private fun computeQuickTapPalette(
         allBehaviors: List<BehaviorEntity>,
-        rankedIds14d: List<String>
+        rankedIds14d: List<String>,
+        excludedIds: Set<String> = emptySet()
     ): List<BehaviorEntity> {
-        if (allBehaviors.isEmpty()) return emptyList()
-        val byId = allBehaviors.associateBy { it.id }
+        val eligible = allBehaviors.filter { it.id !in excludedIds }
+        if (eligible.isEmpty()) return emptyList()
+        val byId = eligible.associateBy { it.id }
         val ordered = LinkedHashMap<String, BehaviorEntity>()
 
         // 1. Rolling 14-day frequency order (most-used in last 14 days first)
@@ -278,7 +337,7 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         }
 
         // 3. Remaining behaviors ranked by overall usageCount descending, then title
-        allBehaviors
+        eligible
             .filter { it.id !in ordered }
             .sortedWith(compareByDescending<BehaviorEntity> { it.usageCount }.thenBy { it.title })
             .forEach { behavior -> ordered[behavior.id] = behavior }
@@ -299,7 +358,7 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         val tMult = MomentumPhysicsEngine.computeTemporalMultiplier(LocalTime.now())
 
         val initialPhase = when {
-            todayRun == null -> RunPhase.DAWN_CHECKIN
+            todayRun == null -> RunPhase.YESTERDAY_REVIEW
             todayRun.isCompleted == 1 -> RunPhase.SLEEPING_QUARTERS
             todayRun.startingRoomId == null -> RunPhase.CASTLE_BLUEPRINT
             else -> RunPhase.DAY_EXPEDITION
@@ -315,7 +374,9 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         }
 
         val initialMode = when (initialPhase) {
-            RunPhase.DAWN_CHECKIN, RunPhase.CASTLE_BLUEPRINT -> SceneMode.COZY_BEDROOM
+            RunPhase.YESTERDAY_REVIEW,
+            RunPhase.DAWN_CHECKIN,
+            RunPhase.CASTLE_BLUEPRINT -> SceneMode.COZY_BEDROOM
             RunPhase.AWAKENING_MONTAGE -> SceneMode.AWAKENING_MONTAGE
             RunPhase.DAY_EXPEDITION -> SceneMode.BIOME_EXPEDITION
             RunPhase.CASTLE_STUDY -> SceneMode.CASTLE_STUDY_LOUNGE
@@ -520,6 +581,42 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showBehaviorLibrarySheet = open) }
     }
 
+    fun setQuickBarEditorOpen(open: Boolean) {
+        _uiState.update { it.copy(showQuickBarEditorSheet = open) }
+    }
+
+    fun proceedFromYesterdayReviewToDawnCheckIn() {
+        _uiState.update {
+            it.copy(
+                runPhase = RunPhase.DAWN_CHECKIN,
+                showMorningCatchUpSheet = false
+            )
+        }
+    }
+
+    fun returnToYesterdayReview() {
+        _uiState.update {
+            it.copy(
+                runPhase = RunPhase.YESTERDAY_REVIEW,
+                showMorningCatchUpSheet = false
+            )
+        }
+    }
+
+    fun removeYesterdayLogById(logId: String, behaviorId: String) {
+        viewModelScope.launch {
+            val yesterdayDate = currentLogicalDate().minusDays(1).toString()
+            withContext(Dispatchers.IO) {
+                dao.deleteBehaviorLogById(logId)
+                dao.decrementBehaviorUsage(behaviorId)
+                recomputeAnalyticsInBackground()
+            }
+            _uiState.update {
+                it.copy(statusBannerMessage = "Removed event occurrence from yesterday ($yesterdayDate).")
+            }
+        }
+    }
+
     fun setCreateBehaviorOpen(open: Boolean) {
         _uiState.update { it.copy(showCreateBehaviorDialog = open) }
     }
@@ -717,7 +814,6 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
             val label = buildString {
                 append(sign)
                 append(String.format("%.1f", result.impulseApplied))
-                if (result.distanceGain > 0.0) append(String.format(" (+%.1f mi)", result.distanceGain))
                 if (result.recoveryBoostTriggered) append(" CARE 1.5x!")
                 else if (result.stabilizationTriggered && modality == EnergyModality.FIRE) append(" STEADY")
             }
@@ -805,6 +901,130 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun removeOneTodayLogForBehavior(behaviorId: String) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val date = state.activeRun?.date ?: state.currentLogicalDate.ifEmpty { return@launch }
+            val removedInfo = withContext(Dispatchers.IO) {
+                val latest = dao.getLatestLogForBehaviorOnDate(date, behaviorId) ?: return@withContext null
+                val behavior = dao.getBehaviorById(behaviorId)
+                dao.deleteBehaviorLogById(latest.id)
+                dao.decrementBehaviorUsage(behaviorId)
+                recomputeAnalyticsInBackground()
+                latest to (behavior?.title ?: "habit")
+            } ?: return@launch
+
+            val (removedLog, title) = removedInfo
+            val adjustedVelocity = (state.velocity - (removedLog.impulseApplied * 0.55))
+                .coerceIn(MomentumPhysicsEngine.V_MIN, MomentumPhysicsEngine.V_MAX)
+            _uiState.update { cur ->
+                cur.copy(
+                    velocity = adjustedVelocity,
+                    sceneState = cur.sceneState.copy(velocity = adjustedVelocity),
+                    statusBannerMessage = "Removed 1x '$title' from today."
+                )
+            }
+        }
+    }
+
+    fun undoLastTodayLog() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val date = state.activeRun?.date ?: state.currentLogicalDate.ifEmpty { return@launch }
+            val removedInfo = withContext(Dispatchers.IO) {
+                val latest = dao.getLatestLogOnDate(date) ?: return@withContext null
+                val behavior = dao.getBehaviorById(latest.behaviorId)
+                dao.deleteBehaviorLogById(latest.id)
+                dao.decrementBehaviorUsage(latest.behaviorId)
+                recomputeAnalyticsInBackground()
+                latest to (behavior?.title ?: "entry")
+            } ?: return@launch
+
+            val (removedLog, title) = removedInfo
+            val adjustedVelocity = (state.velocity - (removedLog.impulseApplied * 0.55))
+                .coerceIn(MomentumPhysicsEngine.V_MIN, MomentumPhysicsEngine.V_MAX)
+            _uiState.update { cur ->
+                cur.copy(
+                    velocity = adjustedVelocity,
+                    sceneState = cur.sceneState.copy(velocity = adjustedVelocity),
+                    statusBannerMessage = "Undid '$title'."
+                )
+            }
+        }
+    }
+
+    fun togglePinToQuickBar(behaviorId: String) {
+        val current = pinnedQuickBarIdsFlow.value.toMutableList()
+        val added = if (behaviorId in current) {
+            current.remove(behaviorId)
+            false
+        } else {
+            current.add(behaviorId)
+            true
+        }
+        savePinnedQuickBarIds(current)
+        val title = _uiState.value.allBehaviors.firstOrNull { it.id == behaviorId }?.title ?: "Habit"
+        _uiState.update { cur ->
+            cur.copy(
+                statusBannerMessage = if (added) {
+                    "Pinned '$title' to Daily Quick Bar (hidden from suggestions)."
+                } else {
+                    "Removed '$title' from Daily Quick Bar."
+                }
+            )
+        }
+    }
+
+    fun toggleQuickBarBehavior(behavior: BehaviorEntity) {
+        logBehavior(behavior)
+    }
+
+    fun deleteBehaviorFromLibrary(behaviorId: String) {
+        viewModelScope.launch {
+            val title = withContext(Dispatchers.IO) {
+                val existing = dao.getBehaviorById(behaviorId)
+                dao.deleteBehaviorCompletely(behaviorId)
+                recomputeAnalyticsInBackground()
+                existing?.title ?: "habit"
+            }
+            if (behaviorId in pinnedQuickBarIdsFlow.value) {
+                savePinnedQuickBarIds(pinnedQuickBarIdsFlow.value.filter { it != behaviorId })
+            }
+            _uiState.update { cur ->
+                cur.copy(statusBannerMessage = "Deleted '$title' from library.")
+            }
+        }
+    }
+
+    fun mergeBehaviorsInLibrary(sourceBehaviorId: String, targetBehaviorId: String) {
+        if (sourceBehaviorId == targetBehaviorId) return
+        viewModelScope.launch {
+            val names = withContext(Dispatchers.IO) {
+                val sourceTitle = dao.getBehaviorById(sourceBehaviorId)?.title
+                val targetTitle = dao.getBehaviorById(targetBehaviorId)?.title
+                dao.mergeBehaviorInto(sourceBehaviorId, targetBehaviorId)
+                recomputeAnalyticsInBackground()
+                if (sourceTitle != null && targetTitle != null) sourceTitle to targetTitle else null
+            } ?: return@launch
+
+            val curPinned = pinnedQuickBarIdsFlow.value
+            if (sourceBehaviorId in curPinned) {
+                val updated = curPinned.mapNotNull { id ->
+                    when {
+                        id == sourceBehaviorId && targetBehaviorId in curPinned -> null
+                        id == sourceBehaviorId -> targetBehaviorId
+                        else -> id
+                    }
+                }
+                savePinnedQuickBarIds(updated)
+            }
+
+            _uiState.update { cur ->
+                cur.copy(statusBannerMessage = "Merged '${names.first}' into '${names.second}'.")
+            }
+        }
+    }
+
     // --- Phase 4: Castle Study Lounge, Journaling/Bulk-Log, Bedtime Transition & Sleep ---
 
     fun returnToCastleStudy() {
@@ -860,7 +1080,7 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
             val state = _uiState.value
             val activeRun = state.activeRun ?: return@launch
             val cleanNotes = journalNotes.trim().ifEmpty { null }
-            val positiveEntries = countsByBehaviorId.filterValues { it > 0 }
+            val nonZeroEntries = countsByBehaviorId.filterValues { it != 0 }
 
             val bulkOutcome = withContext(Dispatchers.IO) {
                 dao.updateSleepNotes(activeRun.date, cleanNotes)
@@ -870,37 +1090,49 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
                 var curDist = state.totalDistance
                 var stabilized = state.fireStabilized
                 var loggedCount = 0
+                var removedCount = 0
                 val nowMs = System.currentTimeMillis()
 
-                for ((bId, count) in positiveEntries) {
-                    val behavior = behaviorsById[bId] ?: continue
-                    val cat = BehaviorCategory.fromCode(behavior.category)
-                    repeat(count) { idx ->
-                        val step = MomentumPhysicsEngine.applyBehaviorImpulse(
-                            currentVelocity = curVel,
-                            category = cat,
-                            baseWeight = behavior.baseWeight,
-                            modality = modality
-                        )
-                        curVel = step.newVelocity
-                        curDist += step.distanceGain
-                        stabilized = stabilized || step.stabilizationTriggered
-                        dao.insertBehaviorLog(
-                            BehaviorLogEntity(
-                                id = UUID.randomUUID().toString(),
-                                runDate = activeRun.date,
-                                behaviorId = behavior.id,
-                                loggedAt = nowMs + loggedCount + idx,
-                                impulseApplied = step.impulseApplied
+                for ((bId, delta) in nonZeroEntries) {
+                    if (delta > 0) {
+                        val behavior = behaviorsById[bId] ?: continue
+                        val cat = BehaviorCategory.fromCode(behavior.category)
+                        repeat(delta) { idx ->
+                            val step = MomentumPhysicsEngine.applyBehaviorImpulse(
+                                currentVelocity = curVel,
+                                category = cat,
+                                baseWeight = behavior.baseWeight,
+                                modality = modality
                             )
-                        )
-                        dao.incrementBehaviorUsage(behavior.id)
-                        loggedCount++
+                            curVel = step.newVelocity
+                            curDist += step.distanceGain
+                            stabilized = stabilized || step.stabilizationTriggered
+                            dao.insertBehaviorLog(
+                                BehaviorLogEntity(
+                                    id = UUID.randomUUID().toString(),
+                                    runDate = activeRun.date,
+                                    behaviorId = behavior.id,
+                                    loggedAt = nowMs + loggedCount + idx,
+                                    impulseApplied = step.impulseApplied
+                                )
+                            )
+                            dao.incrementBehaviorUsage(behavior.id)
+                            loggedCount++
+                        }
+                    } else if (delta < 0) {
+                        repeat(-delta) {
+                            val latest = dao.getLatestLogForBehaviorOnDate(activeRun.date, bId) ?: return@repeat
+                            dao.deleteBehaviorLogById(latest.id)
+                            dao.decrementBehaviorUsage(bId)
+                            curVel = (curVel - (latest.impulseApplied * 0.55))
+                                .coerceIn(MomentumPhysicsEngine.V_MIN, MomentumPhysicsEngine.V_MAX)
+                            removedCount++
+                        }
                     }
                 }
                 dao.updateRunDistance(activeRun.date, curDist)
                 recomputeAnalyticsInBackground()
-                BulkLogOutcome(curVel, curDist, stabilized, loggedCount)
+                BulkLogOutcome(curVel, curDist, stabilized, loggedCount, removedCount)
             }
 
             _uiState.update { cur ->
@@ -912,10 +1144,14 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
                     showStudyJournalSheet = false,
                     sceneState = cur.sceneState.copy(velocity = bulkOutcome.newVelocity),
                     statusBannerMessage = when {
+                        bulkOutcome.loggedCount > 0 && bulkOutcome.removedCount > 0 ->
+                            "Saved journal: +${bulkOutcome.loggedCount} / -${bulkOutcome.removedCount} events."
                         bulkOutcome.loggedCount > 0 && cleanNotes != null ->
                             "Saved journal & logged ${bulkOutcome.loggedCount} event(s) to today."
                         bulkOutcome.loggedCount > 0 ->
                             "Logged ${bulkOutcome.loggedCount} behavior event(s) to today."
+                        bulkOutcome.removedCount > 0 ->
+                            "Removed ${bulkOutcome.removedCount} event(s) from today."
                         else -> "Updated today's Castle Study journal."
                     }
                 )
@@ -1043,7 +1279,8 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         val newVelocity: Double,
         val newDistance: Double,
         val stabilized: Boolean,
-        val loggedCount: Int
+        val loggedCount: Int,
+        val removedCount: Int
     )
 
     /**
@@ -1109,6 +1346,7 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
                         showMorningCatchUpSheet = false,
                         showStudyJournalSheet = false,
                         showBehaviorLibrarySheet = false,
+                        showQuickBarEditorSheet = false,
                         statusBannerMessage = "Ended $currentDateStr -> Moved to $newTodayDate (test +${testDayOffsetDays}d)"
                     )
                 }

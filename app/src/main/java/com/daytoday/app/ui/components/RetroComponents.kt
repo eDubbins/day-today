@@ -120,7 +120,7 @@ fun SceneViewport(
     renderState: SceneRenderState,
     hudTitle: String,
     hudSubtitle: String,
-    totalDistance: Double,
+    totalDistance: Double = 0.0,
     showMomentumBar: Boolean,
     modifier: Modifier = Modifier,
     height: Dp? = null
@@ -201,17 +201,6 @@ fun SceneViewport(
                         color = DayTodayColors.BoneText.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (renderState.mode == SceneMode.BIOME_EXPEDITION) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = String.format("%.2f mi", totalDistance),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        color = DayTodayColors.BlueprintHighlight
                     )
                 }
             }

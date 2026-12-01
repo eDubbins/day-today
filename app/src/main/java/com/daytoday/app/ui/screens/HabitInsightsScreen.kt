@@ -56,8 +56,12 @@ fun HabitInsightsScreen(
     onExportRunsCsv: suspend () -> String,
     onExportLogsCsv: suspend () -> String,
     onImportJson: (String) -> Unit,
-    onSeedDemoHistory: () -> Unit
+    onSeedDemoHistory: () -> Unit,
+    onDeleteBehavior: (String) -> Unit = {},
+    onMergeBehaviors: (sourceId: String, targetId: String) -> Unit = { _, _ -> }
 ) {
+    var showManageLibraryDialog by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -84,9 +88,16 @@ fun HabitInsightsScreen(
                     color = DayTodayColors.MutedSlate
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             PixelActionButton(
-                text = "Backup / Export",
+                text = "Manage",
+                onClick = { showManageLibraryDialog = true },
+                borderColor = DayTodayColors.GoldTrim,
+                textColor = DayTodayColors.GoldTrim
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            PixelActionButton(
+                text = "Backup",
                 onClick = onOpenPortability,
                 borderColor = DayTodayColors.BlueprintHighlight,
                 textColor = DayTodayColors.BlueprintHighlight
@@ -151,6 +162,15 @@ fun HabitInsightsScreen(
             onExportLogsCsv = onExportLogsCsv,
             onImportJson = onImportJson,
             onSeedDemoHistory = onSeedDemoHistory
+        )
+    }
+
+    if (showManageLibraryDialog) {
+        HabitLibraryManagerDialog(
+            behaviors = state.allBehaviors,
+            onDismiss = { showManageLibraryDialog = false },
+            onDeleteBehavior = onDeleteBehavior,
+            onMergeBehaviors = onMergeBehaviors
         )
     }
 }

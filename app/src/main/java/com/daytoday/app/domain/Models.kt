@@ -71,6 +71,7 @@ enum class BiomeType(
 }
 
 enum class RunPhase {
+    YESTERDAY_REVIEW,
     DAWN_CHECKIN,
     CASTLE_BLUEPRINT,
     AWAKENING_MONTAGE,
@@ -113,6 +114,7 @@ enum class WeatherDragState {
 }
 
 enum class AwakeningStageVisual {
+    SUITE_DOOR_OPENING,
     DANK_CLIFFS_CLIMB,
     ENDLESS_STAIRS_ASCENT,
     CLOISTER_SUNBEAMS_WALK,
@@ -208,12 +210,37 @@ data class CastleTierInfo(
         }
 
         fun montageDurationSecondsForTier(tier: Int): Float = when (tier) {
-            0 -> 11.0f
-            1 -> 9.5f
-            2 -> 8.2f
-            3 -> 7.2f
-            4 -> 8.8f
-            else -> 10.5f
+            0 -> 45.0f
+            1 -> 36.0f
+            2 -> 34.0f
+            3 -> 30.0f
+            4 -> 36.0f
+            else -> 43.0f
+        }
+
+        private fun suiteDoorSpecForTier(tier: Int): MontageStageSpec {
+            val tierTitle = forTier(tier).title
+            val (subtitle, caption) = when (tier) {
+                0 -> "Your sanctuary door opens onto the Subterranean Oubliette" to
+                    "You unlatch the heavy oak door. Cold mist and the distant drip of underground stone meet your lantern's glow."
+                1 -> "Your sanctuary door opens onto the Lower Crypts" to
+                    "The iron latch yields softly. Beyond the warm bedroom hearth lie quiet subterranean vaults and dark cisterns."
+                2 -> "Your sanctuary door opens onto the Service Cellars" to
+                    "Stepping to the threshold, oak casks and warm cellar torches greet you at the foot of a long stone stair."
+                3 -> "Your sanctuary door opens onto the Great Hall & Cloisters" to
+                    "You swing open the oak door. Calm morning air and silver sunbeams stretch along the sandstone cloister."
+                4 -> "Your sanctuary door opens onto the Grand Solar Suites" to
+                    "Opening the tall doors reveals crimson banners fluttering in a bright breeze above the grand sunlit stair."
+                else -> "Your sanctuary door opens onto the Celestial Spire" to
+                    "The golden-trimmed door parts onto open sky, brass astrolabes, and luminous dawn clouds far above the grounds."
+            }
+            return MontageStageSpec(
+                visual = AwakeningStageVisual.SUITE_DOOR_OPENING,
+                title = "Opening the Suite Door • $tierTitle",
+                subtitle = subtitle,
+                caption = caption,
+                weight = 1.05f
+            )
         }
 
         private val CLIFFS_SPEC = MontageStageSpec(
@@ -275,13 +302,16 @@ data class CastleTierInfo(
         fun stageSpecsForTier(tier: Int): List<AwakeningStageVisual> =
             specsForTier(tier).map { it.visual }
 
-        private fun specsForTier(tier: Int): List<MontageStageSpec> = when (tier) {
-            0 -> listOf(CLIFFS_SPEC, ENDLESS_STAIRS_DEEP_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
-            1 -> listOf(CLIFFS_SPEC, ENDLESS_STAIRS_DEEP_SPEC, GATEHOUSE_SPEC)
-            2 -> listOf(ENDLESS_STAIRS_CELLAR_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
-            3 -> listOf(CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
-            4 -> listOf(SUNRISE_PAUSE_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
-            else -> listOf(GOLDEN_CLOUDS_SPEC, SUNRISE_PAUSE_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
+        private fun specsForTier(tier: Int): List<MontageStageSpec> {
+            val doorSpec = suiteDoorSpecForTier(tier)
+            return when (tier) {
+                0 -> listOf(doorSpec, CLIFFS_SPEC, ENDLESS_STAIRS_DEEP_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
+                1 -> listOf(doorSpec, CLIFFS_SPEC, ENDLESS_STAIRS_DEEP_SPEC, GATEHOUSE_SPEC)
+                2 -> listOf(doorSpec, ENDLESS_STAIRS_CELLAR_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
+                3 -> listOf(doorSpec, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
+                4 -> listOf(doorSpec, SUNRISE_PAUSE_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
+                else -> listOf(doorSpec, GOLDEN_CLOUDS_SPEC, SUNRISE_PAUSE_SPEC, CLOISTER_WALK_SPEC, GATEHOUSE_SPEC)
+            }
         }
 
         fun resolveMontageStage(tier: Int, overallProgress: Float): AwakeningMontageStage {
@@ -351,10 +381,35 @@ data class FloatingParticle(
     val progress: Float
 )
 
+enum class CastleConnectiveKind {
+    HALLWAY,
+    VERTICAL_SHAFT,
+    GRAND_HALL,
+    TOWER_ROOM,
+    CAVERN_PASSAGE,
+    GATEHOUSE
+}
+
+data class CastleConnectiveRoom(
+    val x: Int,
+    val y: Int,
+    val widthCells: Int = 1,
+    val heightCells: Int = 1,
+    val kind: CastleConnectiveKind
+)
+
+data class CastleDoorway(
+    val x: Int,
+    val y: Int,
+    val horizontalWall: Boolean
+)
+
 data class ShiftedCastleRoom(
     val room: CastleRoomEntity,
     val shiftedX: Int,
-    val rowFromTop: Int
+    val rowFromTop: Int,
+    val widthCells: Int = 1,
+    val heightCells: Int = 1
 )
 
 data class CastleCorridorSegment(
@@ -369,8 +424,12 @@ data class ShiftedCastleBlueprint(
     val date: String,
     val rooms: List<ShiftedCastleRoom>,
     val corridors: List<CastleCorridorSegment>,
-    val columns: Int = 8,
-    val rows: Int = 6
+    val connectiveRooms: List<CastleConnectiveRoom> = emptyList(),
+    val doorways: List<CastleDoorway> = emptyList(),
+    val gateX: Int = 0,
+    val gateY: Int = 5,
+    val columns: Int = 14,
+    val rows: Int = 12
 )
 
 data class BehaviorInsightItem(

@@ -103,6 +103,49 @@ interface DayTodayDao {
     @Query("UPDATE behaviors SET usage_count = usage_count + 1 WHERE id = :behaviorId")
     suspend fun incrementBehaviorUsage(behaviorId: String)
 
+    @Query("UPDATE behaviors SET usage_count = MAX(0, usage_count - 1) WHERE id = :behaviorId")
+    suspend fun decrementBehaviorUsage(behaviorId: String)
+
+    @Query("UPDATE behaviors SET usage_count = :usageCount WHERE id = :behaviorId")
+    suspend fun setBehaviorUsageCount(behaviorId: String, usageCount: Int)
+
+    @Query("DELETE FROM behavior_logs WHERE behavior_id = :behaviorId")
+    suspend fun deleteLogsForBehavior(behaviorId: String)
+
+    @Query("DELETE FROM behavior_predictive_metrics WHERE behavior_id = :behaviorId")
+    suspend fun deleteMetricForBehavior(behaviorId: String)
+
+    @Query("DELETE FROM behaviors WHERE id = :behaviorId")
+    suspend fun deleteBehaviorById(behaviorId: String)
+
+    @Query("UPDATE behavior_logs SET behavior_id = :targetBehaviorId WHERE behavior_id = :sourceBehaviorId")
+    suspend fun reassignBehaviorLogs(sourceBehaviorId: String, targetBehaviorId: String)
+
+    @Query("SELECT COUNT(*) FROM behavior_logs WHERE behavior_id = :behaviorId")
+    suspend fun countLogsForBehavior(behaviorId: String): Int
+
+    @Transaction
+    suspend fun deleteBehaviorCompletely(behaviorId: String) {
+        deleteLogsForBehavior(behaviorId)
+        deleteMetricForBehavior(behaviorId)
+        deleteBehaviorById(behaviorId)
+    }
+
+    @Transaction
+    suspend fun mergeBehaviorInto(sourceBehaviorId: String, targetBehaviorId: String) {
+        if (sourceBehaviorId == targetBehaviorId) return
+        val source = getBehaviorById(sourceBehaviorId) ?: return
+        val target = getBehaviorById(targetBehaviorId) ?: return
+        reassignBehaviorLogs(sourceBehaviorId, targetBehaviorId)
+        val combinedUsage = maxOf(
+            source.usageCount + target.usageCount,
+            countLogsForBehavior(targetBehaviorId)
+        )
+        setBehaviorUsageCount(targetBehaviorId, combinedUsage)
+        deleteMetricForBehavior(sourceBehaviorId)
+        deleteBehaviorById(sourceBehaviorId)
+    }
+
     // --- Behavior Logs ---
     @Query(
         """
@@ -120,6 +163,35 @@ interface DayTodayDao {
 
     @Query("SELECT * FROM behavior_logs WHERE run_date = :runDate ORDER BY logged_at ASC")
     suspend fun getBehaviorLogsForRun(runDate: String): List<BehaviorLogEntity>
+
+    @Query("SELECT * FROM behavior_logs WHERE run_date = :runDate ORDER BY logged_at DESC LIMIT 1")
+    suspend fun getLatestLogOnDate(runDate: String): BehaviorLogEntity?
+
+    @Query(
+        "SELECT * FROM behavior_logs WHERE run_date = :runDate AND behavior_id = :behaviorId ORDER BY logged_at DESC LIMIT 1"
+    )
+    suspend fun getLatestLogForBehaviorOnDate(runDate: String, behaviorId: String): BehaviorLogEntity?
+
+    @Query("SELECT * FROM behavior_logs WHERE run_date = :runDate AND behavior_id = :behaviorId ORDER BY logged_at DESC")
+    suspend fun getLogsForBehaviorOnDate(runDate: String, behaviorId: String): List<BehaviorLogEntity>
+
+    @Query("DELETE FROM behavior_logs WHERE run_date = :runDate AND behavior_id = :behaviorId")
+    suspend fun deleteLogsForBehaviorOnDate(runDate: String, behaviorId: String)
+
+    @Query("DELETE FROM behavior_logs WHERE id = :logId")
+    suspend fun deleteBehaviorLogById(logId: String)
+
+    @Transaction
+    suspend fun removeAllLogsForBehaviorOnDate(runDate: String, behaviorId: String): List<BehaviorLogEntity> {
+        val logs = getLogsForBehaviorOnDate(runDate, behaviorId)
+        if (logs.isEmpty()) return emptyList()
+        deleteLogsForBehaviorOnDate(runDate, behaviorId)
+        val cur = getBehaviorById(behaviorId)
+        if (cur != null) {
+            setBehaviorUsageCount(behaviorId, (cur.usageCount - logs.size).coerceAtLeast(0))
+        }
+        return logs
+    }
 
     @Query(
         """

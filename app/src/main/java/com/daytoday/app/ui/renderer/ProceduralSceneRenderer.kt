@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.daytoday.app.domain.AwakeningStageVisual
 import com.daytoday.app.domain.BiomeType
 import com.daytoday.app.domain.CastleTierInfo
+import com.daytoday.app.domain.MomentumPhysicsEngine
 import com.daytoday.app.domain.SceneMode
 import com.daytoday.app.domain.WeatherDragState
 import com.daytoday.app.domain.WindowTimeOfDay
@@ -359,6 +360,7 @@ class ProceduralSceneRenderer : SceneRenderer {
         val t = state.animClockSeconds
 
         when (stage.visual) {
+            AwakeningStageVisual.SUITE_DOOR_OPENING -> drawSuiteDoorOpening(state.startingTier, phaseP, t)
             AwakeningStageVisual.DANK_CLIFFS_CLIMB -> drawDankCliffsClimb(phaseP, t)
             AwakeningStageVisual.ENDLESS_STAIRS_ASCENT -> drawEndlessStairsAscent(phaseP, t)
             AwakeningStageVisual.CLOISTER_SUNBEAMS_WALK -> drawCloisterSunbeamsWalk(phaseP, t)
@@ -366,6 +368,127 @@ class ProceduralSceneRenderer : SceneRenderer {
             AwakeningStageVisual.SUNRISE_STAIRCASE_PAUSE -> drawSunriseStaircasePause(phaseP, t)
             AwakeningStageVisual.COURTYARD_GATEHOUSE -> drawCourtyardGatehouse(phaseP, t)
         }
+    }
+
+    private fun DrawScope.drawSuiteDoorOpening(startingTier: Int, phaseP: Float, t: Float) {
+        // Warm cozy sanctuary chamber interior framing the suite door
+        drawStoneRoomShell(dimmed = false)
+
+        // Cozy bedside sconce candles on left & right stone walls
+        for (sx in listOf(58f, 256f)) {
+            px(sx - 2f, 68f, 6f, 14f, Color(0xFF473429))
+            val flicker = sin(t * 7.5f + sx) * 1.4f
+            px(sx - 10f, 44f, 22f, 24f, Color(0xFFFFB74D).copy(alpha = 0.14f))
+            px(sx - 1f, 58f - flicker, 4f, 8f, Color(0xFFFF9800))
+            px(sx, 60f - flicker * 0.5f, 2f, 4f, Color(0xFFFFE082))
+        }
+
+        // Stone gothic doorway arch frame
+        val doorX = 122f
+        val doorY = 30f
+        val doorW = 76f
+        val doorH = 106f
+        px(doorX - 8f, doorY - 8f, doorW + 16f, doorH + 8f, Color(0xFF2B2E42))
+        px(doorX - 4f, doorY - 4f, doorW + 8f, doorH + 4f, Color(0xFF3E435C))
+
+        // Destination room / atmosphere revealed inside the doorway as the door opens
+        val floorGlowColor = when {
+            startingTier <= 1 -> {
+                // Dark subterranean cavern, cliff steps & subterranean water shimmer
+                px(doorX, doorY, doorW, doorH, Color(0xFF070B14))
+                px(doorX + 4f, doorY + 14f, 20f, 92f, Color(0xFF151E2E))
+                px(doorX + 52f, doorY + 26f, 20f, 80f, Color(0xFF1A2538))
+                px(doorX, doorY + 90f, doorW, 16f, Color(0xFF133A5C))
+                val shimmerOff = (t * 16f) % 16f
+                px(doorX + 10f + shimmerOff, doorY + 94f, 14f, 2f, Color(0xFF6CC0E5))
+                Color(0xFF5FA8D3)
+            }
+            startingTier == 2 -> {
+                // Torchlit stone cellar arches & oak barrels
+                px(doorX, doorY, doorW, doorH, Color(0xFF121624))
+                px(doorX, doorY + 86f, doorW, 20f, Color(0xFF282E42))
+                px(doorX + 48f, doorY + 62f, 20f, 24f, Color(0xFF4F3424)) // oak barrel
+                px(doorX + 48f, doorY + 68f, 20f, 3f, Color(0xFF2B2E42))
+                px(doorX + 14f, doorY + 34f, 4f, 12f, Color(0xFFFFB74D)) // torch
+                px(doorX + 8f, doorY + 28f, 16f, 18f, Color(0xFFFFB74D).copy(alpha = 0.22f))
+                Color(0xFFE09F5A)
+            }
+            startingTier == 3 -> {
+                // Great Hall & Cloisters with sunlit gothic lancet window
+                px(doorX, doorY, doorW, doorH, Color(0xFF1B2034))
+                px(doorX + 26f, doorY + 14f, 24f, 52f, Color(0xFF8DB4E2))
+                px(doorX + 30f, doorY + 18f, 16f, 44f, Color(0xFFC5DCFA))
+                px(doorX, doorY + 88f, doorW, 18f, Color(0xFF39364A))
+                px(doorX + 18f, doorY + 66f, 40f, 40f, Color(0xFFFFE49E).copy(alpha = 0.18f))
+                Color(0xFFFFE49E)
+            }
+            startingTier == 4 -> {
+                // Grand Solar Suites with dawn sky, golden rim & crimson banner
+                px(doorX, doorY, doorW, 52f, Color(0xFF2E4478))
+                px(doorX, doorY + 42f, doorW, 30f, Color(0xFFE08E5C))
+                px(doorX, doorY + 72f, doorW, 34f, Color(0xFF3F3547))
+                px(doorX + 54f, doorY + 18f, 14f, 46f, Color(0xFF8C2434)) // crimson tapestry
+                px(doorX + 18f, doorY + 52f, 20f, 20f, Color(0xFFFFE599)) // sun glow
+                Color(0xFFF6C667)
+            }
+            else -> {
+                // Celestial Spire open dawn horizon & golden cloud bank
+                px(doorX, doorY, doorW, 38f, Color(0xFF1E2D5E))
+                px(doorX, doorY + 38f, doorW, 36f, Color(0xFFD68659))
+                px(doorX, doorY + 74f, doorW, 32f, Color(0xFFF6C667))
+                px(doorX + 34f, doorY + 42f, 22f, 22f, Color(0xFFFFF0B0))
+                px(doorX + 8f, doorY + 72f, 60f, 12f, Color(0xFFFFF3C4))
+                Color(0xFFFFE58F)
+            }
+        }
+
+        // Smooth ease-in-out opening curve across phaseP 0.14..0.64
+        val openP = ((phaseP - 0.14f) / 0.50f).coerceIn(0f, 1f)
+        val easedOpen = openP * openP * (3f - 2f * openP)
+
+        // Spill light across the bedroom wooden floor proportional to door opening
+        if (easedOpen > 0.05f) {
+            val spillW = 28f + easedOpen * 46f
+            px(
+                x = doorX + (doorW - spillW) * 0.5f,
+                y = 136f,
+                w = spillW,
+                h = 30f,
+                color = floorGlowColor.copy(alpha = 0.22f * easedOpen)
+            )
+        }
+
+        // Heavy oak door panel swinging inward/left from full width -> narrow hinged edge
+        val currentDoorW = (doorW * (1f - easedOpen * 0.85f)).coerceAtLeast(10f)
+        px(doorX, doorY, currentDoorW, doorH, Color(0xFF523222))
+        px(doorX + 2f, doorY + 3f, (currentDoorW - 4f).coerceAtLeast(4f), doorH - 6f, Color(0xFF69412D))
+        // Vertical plank seams
+        if (currentDoorW > 28f) {
+            px(doorX + currentDoorW * 0.34f, doorY + 4f, 2f, doorH - 8f, Color(0xFF3E2418))
+            px(doorX + currentDoorW * 0.68f, doorY + 4f, 2f, doorH - 8f, Color(0xFF3E2418))
+        }
+        // Iron hinge straps & brass latch handle
+        px(doorX, doorY + 20f, currentDoorW * 0.72f, 4f, Color(0xFF3A4154))
+        px(doorX, doorY + 78f, currentDoorW * 0.72f, 4f, Color(0xFF3A4154))
+        px(doorX + (currentDoorW - 9f).coerceAtLeast(3f), doorY + 56f, 5f, 5f, Color(0xFFE0B85A))
+
+        // Adventurer approaches, unlatches, takes in the sight, and crosses the threshold
+        val needsLantern = startingTier <= 1
+        val (heroX, heroY, heroVel) = when {
+            phaseP < 0.20f -> {
+                val approachP = phaseP / 0.20f
+                Triple(68f + approachP * 38f, 114f, 1.5)
+            }
+            phaseP <= 0.72f -> {
+                // Standing attentively at the threshold as the door opens
+                Triple(106f, 114f, 0.0)
+            }
+            else -> {
+                val crossP = (phaseP - 0.72f) / 0.28f
+                Triple(106f + crossP * 44f, 114f - crossP * 4f, 1.8)
+            }
+        }
+        drawAdventurerSprite(x = heroX, y = heroY, velocity = heroVel, clock = t, carryingLantern = needsLantern)
     }
 
     private fun DrawScope.drawDankCliffsClimb(phaseP: Float, t: Float) {
@@ -649,9 +772,10 @@ class ProceduralSceneRenderer : SceneRenderer {
             WeatherDragState.CLEAR -> Unit
         }
 
-        // Adventurer sprite anchored at left-third of the trail
+        // Adventurer horizontal position scales with current momentum: high -> right, low -> left
+        val heroX = MomentumPhysicsEngine.computeAvatarScreenX(state.velocity)
         drawAdventurerSprite(
-            x = 74f,
+            x = heroX,
             y = 114f,
             velocity = state.velocity,
             clock = t,
@@ -680,11 +804,14 @@ class ProceduralSceneRenderer : SceneRenderer {
             }
         }
 
-        // Far glacier peaks (0.15x parallax)
-        val farOff = (scroll * 0.15f) % 80f
+        // Far glacier peaks (0.15x parallax), locked to world tile index
+        val farWorld = scroll * 0.15f
+        val farBaseTile = floor(farWorld / 80f).toInt()
+        val farOff = farWorld - farBaseTile * 80f
         for (i in -1..5) {
+            val worldIdx = farBaseTile + i
             val bx = i * 80f - farOff
-            drawMountain(bx, 118f, 92f, 68f + (abs(i) % 2) * 14f, Color(0xFF39597A), Color(0xFFD6E9F8))
+            drawMountain(bx, 118f, 92f, 68f + (abs(worldIdx) % 2) * 14f, Color(0xFF39597A), Color(0xFFD6E9F8))
         }
 
         // Midground snow-dusted pine ridge (0.45x parallax)
@@ -732,15 +859,23 @@ class ProceduralSceneRenderer : SceneRenderer {
             px(mx + 18f, 72f, 52f, 4f, Color(0xFFC46444))
         }
 
-        // Midground wind-swept dunes & obelisk silhouettes (0.45x parallax)
-        val midOff = (scroll * 0.45f) % 64f
+        // Midground wind-swept dunes & cacti locked to each hill's world-space index (0.45x parallax)
+        val midWorld = scroll * 0.45f
+        val midBaseTile = floor(midWorld / 64f).toInt()
+        val midOff = midWorld - midBaseTile * 64f
         px(0f, 118f, 320f, 24f, Color(0xFFB85B38))
         for (i in -1..6) {
+            val worldIdx = midBaseTile + i
             val dx = i * 64f - midOff
             px(dx, 112f, 48f, 14f, Color(0xFFD07443))
-            if (i % 2 == 0) {
-                // Ancient desert obelisk ruin
-                px(dx + 22f, 92f, 8f, 24f, Color(0xFF5D2A28))
+            if (abs(worldIdx) % 2 == 0) {
+                // Desert saguaro cactus firmly anchored on its dune crest
+                val cactusColor = Color(0xFF3E6B3C)
+                px(dx + 22f, 92f, 5f, 22f, cactusColor)
+                px(dx + 17f, 98f, 5f, 4f, cactusColor)
+                px(dx + 17f, 93f, 3f, 6f, cactusColor)
+                px(dx + 27f, 100f, 5f, 4f, cactusColor)
+                px(dx + 29f, 95f, 3f, 6f, cactusColor)
             }
         }
 

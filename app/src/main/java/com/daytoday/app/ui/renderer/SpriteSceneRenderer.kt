@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.daytoday.app.domain.BiomeType
+import com.daytoday.app.domain.MomentumPhysicsEngine
 import com.daytoday.app.domain.SceneMode
 import kotlin.math.roundToInt
 
@@ -64,11 +65,16 @@ class SpriteSceneRenderer(
         val frameCount = 4
         val frameW = heroSheet.width / frameCount
         val frameIdx = ((state.animClockSeconds * (4f + state.velocity.toFloat())).toInt()) % frameCount
+        val heroX = MomentumPhysicsEngine.computeAvatarScreenX(
+            velocity = state.velocity,
+            minX = w * 0.10f,
+            maxX = (w - frameW * 3 - w * 0.08f).coerceAtLeast(w * 0.25f)
+        ).roundToInt()
         drawScope.drawImage(
             image = heroSheet,
             srcOffset = IntOffset(frameIdx * frameW, 0),
             srcSize = IntSize(frameW, heroSheet.height),
-            dstOffset = IntOffset((w * 0.22f).roundToInt(), (h * 0.62f).roundToInt()),
+            dstOffset = IntOffset(heroX, (h * 0.62f).roundToInt()),
             dstSize = IntSize((frameW * 3), (heroSheet.height * 3)),
             filterQuality = FilterQuality.None
         )

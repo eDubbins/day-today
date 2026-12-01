@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -64,6 +66,14 @@ fun DayExpeditionScreen(
     state: DayTodayUiState,
     renderer: SceneRenderer,
     onLogBehavior: (BehaviorEntity) -> Unit,
+    onToggleQuickBarBehavior: (BehaviorEntity) -> Unit = {},
+    onOpenQuickBarEditor: () -> Unit = {},
+    onCloseQuickBarEditor: () -> Unit = {},
+    onTogglePinToQuickBar: (String) -> Unit = {},
+    onSubtractBehavior: (String) -> Unit = {},
+    onUndoLastLog: () -> Unit = {},
+    onDeleteBehavior: (String) -> Unit = {},
+    onMergeBehaviors: (sourceId: String, targetId: String) -> Unit = { _, _ -> },
     onOpenLibrary: () -> Unit,
     onCloseLibrary: () -> Unit,
     onOpenCreateDialog: () -> Unit,
@@ -102,11 +112,11 @@ fun DayExpeditionScreen(
         }
         val hudSubtitle = when (state.runPhase) {
             RunPhase.CASTLE_STUDY ->
-                "Workbench, hearth & cozy couch • ${String.format("%.2f", state.totalDistance)} mi explored"
+                "Workbench, hearth & cozy couch • ${state.todayLogs.size} events today"
             RunPhase.BEDTIME_MONTAGE ->
                 "Cozy candlelit rest • Tap below or wait to drift off"
             RunPhase.SLEEPING_QUARTERS ->
-                "Resting safely in warm quarters • ${String.format("%.2f", state.totalDistance)} mi traveled"
+                "Resting safely in warm quarters • ${state.todayLogs.size} events today"
             else -> if (isLowMomentumRecovery) {
                 "Low Momentum: Self-Care taps grant 1.5x Recovery Boost!"
             } else {
@@ -119,7 +129,6 @@ fun DayExpeditionScreen(
             renderState = state.sceneState,
             hudTitle = hudTitle,
             hudSubtitle = hudSubtitle,
-            totalDistance = state.totalDistance,
             showMomentumBar = state.runPhase == RunPhase.DAY_EXPEDITION,
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,9 +142,11 @@ fun DayExpeditionScreen(
                     state = state,
                     onResumeTrail = onResumeTrailFromStudy,
                     onOpenStudyJournal = onOpenStudyJournal,
+                    onOpenQuickBarEditor = onOpenQuickBarEditor,
                     onOpenLibrary = onOpenInsightsTab,
                     onOpenCreateDialog = onOpenCreateDialog,
                     onGoToBed = onStartBedtime,
+                    onSubtractBehavior = onSubtractBehavior,
                     onAdvanceToNextDayForTest = onAdvanceToNextDayForTest,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -157,6 +168,7 @@ fun DayExpeditionScreen(
                 SleepingQuartersContent(
                     state = state,
                     onGetBackUp = onGetBackUpToStudy,
+                    onSubtractBehavior = onSubtractBehavior,
                     onAdvanceToNextDayForTest = onAdvanceToNextDayForTest,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -169,9 +181,22 @@ fun DayExpeditionScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(0.65f)
-                        .padding(12.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Segmented color-coded visual representation of all habits tracked today
+                    TodayHabitsSegmentedBar(todayLogs = state.todayLogs)
+
+                    // Daily Quick-Toggle Bar (once-a-day on/off toggles, excluded from quick-tap suggestions)
+                    DailyQuickToggleBar(
+                        behaviors = state.quickBarBehaviors,
+                        todayCountsByBehavior = todayCountsByBehavior,
+                        onToggle = { behavior ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleQuickBarBehavior(behavior)
+                        }
+                    )
+
                     val tileHeight = 56.dp
                     val tileSpacing = 8.dp
 
@@ -209,7 +234,7 @@ fun DayExpeditionScreen(
                                 Text(
                                     text = "Today: ${state.todayLogs.size} logged",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     color = DayTodayColors.MutedSlate
                                 )
                             }
@@ -254,7 +279,7 @@ fun DayExpeditionScreen(
                         )
                     }
 
-                    // Action Bar: + Log Ad-Hoc / New & Behavior Library
+                    // Action Bar: + Log Ad-Hoc / New & Behavior Library (incl. Manage Delete/Merge)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -289,7 +314,7 @@ fun DayExpeditionScreen(
         }
     }
 
-    // Full Behavior Library Bottom Sheet
+    // Full Behavior Library & Library Management Bottom Sheet
     if (state.showBehaviorLibrarySheet) {
         BehaviorLibraryBottomSheet(
             state = state,
@@ -297,7 +322,9 @@ fun DayExpeditionScreen(
             onLogBehavior = { b ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onLogBehavior(b)
-            }
+            },
+            onDeleteBehavior = onDeleteBehavior,
+            onMergeBehaviors = onMergeBehaviors
         )
     }
 
@@ -309,13 +336,212 @@ fun DayExpeditionScreen(
         )
     }
 
-    // Castle Study Journal & Bulk-Add Modal Sheet
+    // Castle Study Review Today & Journal Modal Sheet
     if (state.showStudyJournalSheet) {
-        StudyJournalBulkLogSheet(
+        StudyReviewTodaySheet(
             state = state,
+            todayCountsByBehavior = todayCountsByBehavior,
             onDismiss = onCloseStudyJournal,
             onSave = onBulkLogInStudy
         )
+    }
+
+    // Edit Daily Quick-Toggle Bar Modal Sheet (opened from Castle Study)
+    if (state.showQuickBarEditorSheet) {
+        EditQuickBarBottomSheet(
+            allBehaviors = state.allBehaviors,
+            pinnedIds = state.pinnedQuickBarIds,
+            onTogglePin = { id ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onTogglePinToQuickBar(id)
+            },
+            onDismiss = onCloseQuickBarEditor
+        )
+    }
+}
+
+@Composable
+private fun TodayHabitsSegmentedBar(
+    todayLogs: List<com.daytoday.app.data.local.BehaviorLogWithTitle>
+) {
+    val chronological = remember(todayLogs) { todayLogs.reversed() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "TODAY'S TIMELINE (${chronological.size})",
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                color = DayTodayColors.GoldTrim
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                BehaviorCategory.entries.forEach { cat ->
+                    val count = chronological.count { it.category == cat.code }
+                    if (count > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(7.dp)
+                                    .height(7.dp)
+                                    .background(categoryAccentColor(cat))
+                            )
+                            Text(
+                                text = "$count",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                color = categoryAccentColor(cat),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+                .background(DayTodayColors.CryptSurface)
+                .border(1.5.dp, DayTodayColors.GoldDim),
+            contentAlignment = Alignment.Center
+        ) {
+            if (chronological.isEmpty()) {
+                Text(
+                    text = "NO HABITS RECORDED TODAY YET",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    color = DayTodayColors.MutedSlate
+                )
+            } else {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    chronological.forEachIndexed { index, log ->
+                        val cat = BehaviorCategory.fromCode(log.category)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(categoryAccentColor(cat))
+                        )
+                        if (index < chronological.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(DayTodayColors.ObsidianBg)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyQuickToggleBar(
+    behaviors: List<BehaviorEntity>,
+    todayCountsByBehavior: Map<String, Int>,
+    onToggle: (BehaviorEntity) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "DAILY QUICK BAR (${behaviors.count { (todayCountsByBehavior[it.id] ?: 0) > 0 }}/${behaviors.size})",
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                color = DayTodayColors.BlueprintHighlight
+            )
+            Text(
+                text = "Tap to log • Edit in Castle Study",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                color = DayTodayColors.MutedSlate
+            )
+        }
+        if (behaviors.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(DayTodayColors.CryptSurface)
+                    .border(1.dp, DayTodayColors.SlateBorder)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "No daily habits pinned. Configure them inside Castle Study -> Quick Bar.",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    color = DayTodayColors.MutedSlate
+                )
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(behaviors, key = { it.id }) { behavior ->
+                    val cat = BehaviorCategory.fromCode(behavior.category)
+                    val accent = categoryAccentColor(cat)
+                    val count = todayCountsByBehavior[behavior.id] ?: 0
+                    val done = count > 0
+                    Row(
+                        modifier = Modifier
+                            .background(
+                                if (done) accent.copy(alpha = 0.24f) else DayTodayColors.CryptSurface
+                            )
+                            .border(
+                                width = if (done) 1.5.dp else 1.dp,
+                                color = if (done) accent else DayTodayColors.SlateBorder
+                            )
+                            .clickable { onToggle(behavior) }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (done) accent else DayTodayColors.StonePanel
+                                )
+                                .border(1.dp, if (done) accent else DayTodayColors.SlateBorder)
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "${count}x",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                color = if (done) DayTodayColors.ObsidianBg else DayTodayColors.MutedSlate
+                            )
+                        }
+                        Text(
+                            text = behavior.title,
+                            fontSize = 10.sp,
+                            fontWeight = if (done) FontWeight.Bold else FontWeight.Medium,
+                            color = if (done) DayTodayColors.BoneText else DayTodayColors.MutedSlate,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -352,7 +578,7 @@ private fun QuickTapBehaviorTile(
             color = DayTodayColors.BoneText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 13.sp
+            lineHeight = 12.sp
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -367,9 +593,12 @@ private fun QuickTapBehaviorTile(
                 color = if (recoveryBoostActive) DayTodayColors.WarmAmber else accent,
                 maxLines = 1
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    text = "${todayCount}x today",
+                    text = if (todayCount > 0) "${todayCount}x today" else "0x today",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (todayCount > 0) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 9.sp,
@@ -377,7 +606,7 @@ private fun QuickTapBehaviorTile(
                     maxLines = 1
                 )
                 Text(
-                    text = " • ${if (isVice) "${behavior.baseWeight}" else "+${behavior.baseWeight}"}",
+                    text = "• ${if (isVice) "${behavior.baseWeight}" else "+${behavior.baseWeight}"}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     color = DayTodayColors.MutedSlate,
@@ -393,9 +622,11 @@ private fun CastleStudyContent(
     state: DayTodayUiState,
     onResumeTrail: () -> Unit,
     onOpenStudyJournal: () -> Unit,
+    onOpenQuickBarEditor: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenCreateDialog: () -> Unit,
     onGoToBed: () -> Unit,
+    onSubtractBehavior: (String) -> Unit,
     onAdvanceToNextDayForTest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -413,20 +644,24 @@ private fun CastleStudyContent(
             color = DayTodayColors.GoldTrim
         )
         Text(
-            text = "Take a breather by the hearth. Log what happened back indoors, write in today's journal, head back out onto the trail, or go to bed whenever you're ready.",
+            text = "Take a breather by the hearth. Review or adjust today's habits, edit your daily quick bar, write in your journal, head back out, or turn in for the night.",
             fontSize = 12.sp,
             color = DayTodayColors.MutedSlate,
             lineHeight = 17.sp
         )
 
-        TodayChroniclePanel(state = state, title = "TODAY'S CHRONICLE")
+        TodayChroniclePanel(
+            state = state,
+            title = "TODAY'S CHRONICLE",
+            onSubtractBehavior = onSubtractBehavior
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PixelActionButton(
-                text = "Journal & Bulk-Log",
+                text = "Review Today & Journal",
                 onClick = onOpenStudyJournal,
                 containerColor = DayTodayColors.GoldTrim.copy(alpha = 0.16f),
                 borderColor = DayTodayColors.GoldTrim,
@@ -434,10 +669,10 @@ private fun CastleStudyContent(
                 modifier = Modifier.weight(1f)
             )
             PixelActionButton(
-                text = "Library (${state.allBehaviors.size})",
-                onClick = onOpenLibrary,
-                borderColor = DayTodayColors.SlateBorder,
-                textColor = DayTodayColors.BoneText,
+                text = "Quick Bar (${state.quickBarBehaviors.size})",
+                onClick = onOpenQuickBarEditor,
+                borderColor = DayTodayColors.BlueprintHighlight,
+                textColor = DayTodayColors.BlueprintHighlight,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -447,20 +682,28 @@ private fun CastleStudyContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PixelActionButton(
+                text = "Library & Stats",
+                onClick = onOpenLibrary,
+                borderColor = DayTodayColors.SlateBorder,
+                textColor = DayTodayColors.BoneText,
+                modifier = Modifier.weight(1f)
+            )
+            PixelActionButton(
                 text = "+ Ad-Hoc / New",
                 onClick = onOpenCreateDialog,
                 borderColor = DayTodayColors.SlateBorder,
                 textColor = DayTodayColors.BoneText,
                 modifier = Modifier.weight(1f)
             )
-            PixelActionButton(
-                text = "Resume Trail",
-                onClick = onResumeTrail,
-                borderColor = DayTodayColors.BlueprintHighlight,
-                textColor = DayTodayColors.BlueprintHighlight,
-                modifier = Modifier.weight(1f)
-            )
         }
+
+        PixelActionButton(
+            text = "Resume Trail",
+            onClick = onResumeTrail,
+            borderColor = DayTodayColors.BlueprintHighlight,
+            textColor = DayTodayColors.BlueprintHighlight,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         PixelActionButton(
             text = "GO TO BED (END DAY)",
@@ -541,6 +784,7 @@ private fun BedtimeMontageContent(
 private fun SleepingQuartersContent(
     state: DayTodayUiState,
     onGetBackUp: () -> Unit,
+    onSubtractBehavior: (String) -> Unit,
     onAdvanceToNextDayForTest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -557,7 +801,11 @@ private fun SleepingQuartersContent(
             fontSize = 18.sp,
             color = DayTodayColors.GoldTrim
         )
-        TodayChroniclePanel(state = state, title = "TODAY'S CHRONICLE (SEALED)")
+        TodayChroniclePanel(
+            state = state,
+            title = "TODAY'S CHRONICLE (SEALED)",
+            onSubtractBehavior = onSubtractBehavior
+        )
         Text(
             text = "Predictive correlations have recalculated. Check World Map or Insights & Data to explore your journey.",
             fontSize = 12.sp,
@@ -584,10 +832,19 @@ private fun SleepingQuartersContent(
 @Composable
 private fun TodayChroniclePanel(
     state: DayTodayUiState,
-    title: String
+    title: String,
+    onSubtractBehavior: (String) -> Unit
 ) {
     val tile = state.lastUnlockedTile
     val notes = state.activeRun?.sleepNotes
+    val groupedCounts = remember(state.todayLogs) {
+        state.todayLogs
+            .groupBy { it.behaviorId }
+            .mapNotNull { (behaviorId, entries) ->
+                val sample = entries.firstOrNull() ?: return@mapNotNull null
+                Triple(behaviorId, sample.title, entries.size)
+            }
+    }
     PixelPanel {
         Text(
             text = title,
@@ -599,11 +856,6 @@ private fun TodayChroniclePanel(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "• Behaviors Logged: ${state.todayLogs.size}",
-            fontSize = 13.sp,
-            color = DayTodayColors.BoneText
-        )
-        Text(
-            text = "• Distance Traveled: ${String.format("%.2f", state.totalDistance)} miles",
             fontSize = 13.sp,
             color = DayTodayColors.BoneText
         )
@@ -630,24 +882,51 @@ private fun TodayChroniclePanel(
                 )
             }
         }
-        if (state.todayLogs.isNotEmpty()) {
+        if (groupedCounts.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Recent today: ${state.todayLogs.take(4).joinToString(", ") { it.title }}",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                color = DayTodayColors.MutedSlate,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            groupedCounts.take(6).forEach { (behaviorId, bTitle, count) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "• $bTitle (${count}x)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = DayTodayColors.MutedSlate,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Box(
+                        modifier = Modifier
+                            .background(DayTodayColors.CryptSurface)
+                            .border(1.dp, DayTodayColors.WarmAmber)
+                            .clickable { onSubtractBehavior(behaviorId) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "-1",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            color = DayTodayColors.WarmAmber
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StudyJournalBulkLogSheet(
+private fun StudyReviewTodaySheet(
     state: DayTodayUiState,
+    todayCountsByBehavior: Map<String, Int>,
     onDismiss: () -> Unit,
     onSave: (countsByBehaviorId: Map<String, Int>, journalNotes: String) -> Unit
 ) {
@@ -656,13 +935,28 @@ private fun StudyJournalBulkLogSheet(
         mutableStateOf(state.activeRun?.sleepNotes.orEmpty())
     }
     var searchQuery by remember { mutableStateOf("") }
-    val selectedCounts = remember(state.showStudyJournalSheet) {
+    var selectedCategory by remember { mutableStateOf<BehaviorCategory?>(null) }
+    val selectedDeltas = remember(state.showStudyJournalSheet) {
         androidx.compose.runtime.mutableStateMapOf<String, Int>()
     }
-    val totalPendingLogs = selectedCounts.values.sum()
+    val addedTotal = selectedDeltas.values.filter { it > 0 }.sum()
+    val removedTotal = selectedDeltas.values.filter { it < 0 }.sumOf { -it }
 
-    val filteredBehaviors = state.allBehaviors.filter { b ->
-        searchQuery.isBlank() || b.title.contains(searchQuery, ignoreCase = true)
+    // Behaviors logged today so far (or given positive additions during this review)
+    val todayIdsOrdered = remember(state.todayLogs) {
+        state.todayLogs.map { it.behaviorId }.distinct()
+    }
+    val todayBehaviors = remember(state.allBehaviors, todayIdsOrdered, selectedDeltas.keys.toSet()) {
+        val byId = state.allBehaviors.associateBy { it.id }
+        val activeIds = (todayIdsOrdered + selectedDeltas.keys).distinct()
+        activeIds.mapNotNull { byId[it] }
+    }
+    val todayBehaviorSet = todayBehaviors.map { it.id }.toSet()
+
+    val libraryBehaviors = state.allBehaviors.filter { b ->
+        b.id !in todayBehaviorSet &&
+            (selectedCategory == null || b.category == selectedCategory?.code) &&
+            (searchQuery.isBlank() || b.title.contains(searchQuery, ignoreCase = true))
     }
 
     ModalBottomSheet(
@@ -674,19 +968,19 @@ private fun StudyJournalBulkLogSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(560.dp)
+                .height(580.dp)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Study Journal & Bulk-Add Today",
+                text = "Review Today & Journal",
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
                 color = DayTodayColors.GoldTrim
             )
             Text(
-                text = "Record notes or add multiple behaviors that happened after returning inside. Everything saves to today.",
+                text = "Fine-tune today's logged habits with +/- below, add anything you missed from your library, and save evening notes.",
                 fontSize = 11.sp,
                 color = DayTodayColors.MutedSlate
             )
@@ -694,24 +988,11 @@ private fun StudyJournalBulkLogSheet(
                 value = journalNotes,
                 onValueChange = { journalNotes = it },
                 label = { Text("Journal / Evening Notes", fontSize = 11.sp) },
-                placeholder = { Text("How is your evening going?", fontSize = 12.sp) },
+                placeholder = { Text("How has today felt so far?", fontSize = 12.sp) },
                 minLines = 2,
-                maxLines = 4,
+                maxLines = 3,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = DayTodayColors.GoldTrim,
-                    unfocusedBorderColor = DayTodayColors.SlateBorder,
-                    focusedTextColor = DayTodayColors.BoneText,
-                    unfocusedTextColor = DayTodayColors.BoneText
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Filter behaviors to bulk-add...", fontSize = 12.sp) },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = DayTodayColors.BlueprintHighlight,
                     unfocusedBorderColor = DayTodayColors.SlateBorder,
                     focusedTextColor = DayTodayColors.BoneText,
                     unfocusedTextColor = DayTodayColors.BoneText
@@ -722,70 +1003,78 @@ private fun StudyJournalBulkLogSheet(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(filteredBehaviors, key = { it.id }) { behavior ->
-                    val cat = BehaviorCategory.fromCode(behavior.category)
-                    val accent = categoryAccentColor(cat)
-                    val count = selectedCounts[behavior.id] ?: 0
+                item(key = "today_section_header") {
+                    Text(
+                        text = "TODAY SO FAR (${todayBehaviors.size} HABITS)",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = DayTodayColors.GoldTrim
+                    )
+                }
+                if (todayBehaviors.isEmpty()) {
+                    item(key = "today_section_empty") {
+                        Text(
+                            text = "Nothing logged yet today — add events from your Library below.",
+                            fontSize = 11.sp,
+                            color = DayTodayColors.MutedSlate
+                        )
+                    }
+                } else {
+                    items(todayBehaviors, key = { "today_${it.id}" }) { behavior ->
+                        ReviewBehaviorCounterRow(
+                            behavior = behavior,
+                            baseToday = todayCountsByBehavior[behavior.id] ?: 0,
+                            delta = selectedDeltas[behavior.id] ?: 0,
+                            onDeltaChange = { newDelta -> selectedDeltas[behavior.id] = newDelta }
+                        )
+                    }
+                }
+
+                item(key = "library_section_header") {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "ADD FROM BEHAVIOR LIBRARY",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = DayTodayColors.BlueprintHighlight
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Filter library to add events...", fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DayTodayColors.BlueprintHighlight,
+                            unfocusedBorderColor = DayTodayColors.SlateBorder,
+                            focusedTextColor = DayTodayColors.BoneText,
+                            unfocusedTextColor = DayTodayColors.BoneText
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (count > 0) accent.copy(alpha = 0.14f) else DayTodayColors.StonePanel)
-                            .border(1.dp, if (count > 0) accent else DayTodayColors.SlateBorder)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = behavior.title,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = DayTodayColors.BoneText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = cat.shortTag,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
-                                color = accent
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .background(DayTodayColors.CryptSurface)
-                                    .border(1.dp, DayTodayColors.SlateBorder)
-                                    .clickable {
-                                        if (count > 0) selectedCounts[behavior.id] = count - 1
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("-", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = DayTodayColors.BoneText)
-                            }
-                            Text(
-                                text = "$count",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = if (count > 0) DayTodayColors.GoldTrim else DayTodayColors.MutedSlate
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .background(DayTodayColors.CryptSurface)
-                                    .border(1.dp, accent)
-                                    .clickable {
-                                        selectedCounts[behavior.id] = count + 1
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("+", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = accent)
+                        FilterChipPixel("ALL", selectedCategory == null) { selectedCategory = null }
+                        BehaviorCategory.entries.forEach { cat ->
+                            FilterChipPixel(cat.shortTag, selectedCategory == cat) {
+                                selectedCategory = if (selectedCategory == cat) null else cat
                             }
                         }
                     }
+                }
+
+                items(libraryBehaviors, key = { "lib_${it.id}" }) { behavior ->
+                    ReviewBehaviorCounterRow(
+                        behavior = behavior,
+                        baseToday = todayCountsByBehavior[behavior.id] ?: 0,
+                        delta = selectedDeltas[behavior.id] ?: 0,
+                        onDeltaChange = { newDelta -> selectedDeltas[behavior.id] = newDelta }
+                    )
                 }
             }
 
@@ -802,9 +1091,15 @@ private fun StudyJournalBulkLogSheet(
                     textColor = DayTodayColors.MutedSlate,
                     modifier = Modifier.weight(0.35f)
                 )
+                val saveLabel = when {
+                    addedTotal > 0 && removedTotal > 0 -> "Save (+$addedTotal / -$removedTotal)"
+                    addedTotal > 0 -> "Save & Add (+$addedTotal)"
+                    removedTotal > 0 -> "Save & Remove (-$removedTotal)"
+                    else -> "Save Journal Notes"
+                }
                 PixelActionButton(
-                    text = if (totalPendingLogs > 0) "Save Journal & Log (+$totalPendingLogs)" else "Save Journal Notes",
-                    onClick = { onSave(selectedCounts.toMap(), journalNotes) },
+                    text = saveLabel,
+                    onClick = { onSave(selectedDeltas.toMap(), journalNotes) },
                     containerColor = DayTodayColors.GoldTrim.copy(alpha = 0.2f),
                     borderColor = DayTodayColors.GoldTrim,
                     textColor = DayTodayColors.GoldTrim,
@@ -815,16 +1110,262 @@ private fun StudyJournalBulkLogSheet(
     }
 }
 
+@Composable
+private fun ReviewBehaviorCounterRow(
+    behavior: BehaviorEntity,
+    baseToday: Int,
+    delta: Int,
+    onDeltaChange: (Int) -> Unit
+) {
+    val cat = BehaviorCategory.fromCode(behavior.category)
+    val accent = categoryAccentColor(cat)
+    val netToday = (baseToday + delta).coerceAtLeast(0)
+    val highlightBorder = when {
+        delta > 0 -> accent
+        delta < 0 -> DayTodayColors.WarmAmber
+        netToday > 0 -> accent.copy(alpha = 0.55f)
+        else -> DayTodayColors.SlateBorder
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (delta != 0) highlightBorder.copy(alpha = 0.14f) else DayTodayColors.StonePanel)
+            .border(1.dp, highlightBorder)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = behavior.title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = DayTodayColors.BoneText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${cat.shortTag} • Today: ${netToday}x" +
+                    if (delta != 0) " (${if (delta > 0) "+$delta" else "$delta"})" else "",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                color = if (delta < 0) DayTodayColors.WarmAmber else accent
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(DayTodayColors.CryptSurface)
+                    .border(
+                        1.dp,
+                        if (netToday > 0) DayTodayColors.WarmAmber else DayTodayColors.SlateBorder
+                    )
+                    .clickable(enabled = netToday > 0) {
+                        if (netToday > 0) onDeltaChange(delta - 1)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    "-",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = if (netToday > 0) DayTodayColors.WarmAmber else DayTodayColors.MutedSlate
+                )
+            }
+            Text(
+                text = "$netToday",
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = if (netToday > 0) DayTodayColors.GoldTrim else DayTodayColors.MutedSlate
+            )
+            Box(
+                modifier = Modifier
+                    .background(DayTodayColors.CryptSurface)
+                    .border(1.dp, accent)
+                    .clickable { onDeltaChange(delta + 1) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text("+", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = accent)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditQuickBarBottomSheet(
+    allBehaviors: List<BehaviorEntity>,
+    pinnedIds: Set<String>,
+    onTogglePin: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<BehaviorCategory?>(null) }
+
+    val sorted = remember(allBehaviors, pinnedIds, searchQuery, selectedCategory) {
+        allBehaviors
+            .filter { b ->
+                (selectedCategory == null || b.category == selectedCategory?.code) &&
+                    (searchQuery.isBlank() || b.title.contains(searchQuery, ignoreCase = true))
+            }
+            .sortedWith(
+                compareByDescending<BehaviorEntity> { it.id in pinnedIds }
+                    .thenByDescending { it.usageCount }
+                    .thenBy { it.title }
+            )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = DayTodayColors.CryptSurface,
+        contentColor = DayTodayColors.BoneText
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(540.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Edit Daily Quick Bar",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = DayTodayColors.GoldTrim
+                )
+                Text(
+                    text = "${pinnedIds.size} pinned",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = DayTodayColors.BlueprintHighlight
+                )
+            }
+            Text(
+                text = "Pin everyday habits for one-tap logging on the journey screen (tapping multiple times adds to today's count). Pinned items are hidden from auto-populated suggestions.",
+                fontSize = 11.sp,
+                color = DayTodayColors.MutedSlate
+            )
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search habits to pin or unpin...", fontSize = 12.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DayTodayColors.GoldTrim,
+                    unfocusedBorderColor = DayTodayColors.SlateBorder,
+                    focusedTextColor = DayTodayColors.BoneText,
+                    unfocusedTextColor = DayTodayColors.BoneText
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChipPixel("ALL", selectedCategory == null) { selectedCategory = null }
+                BehaviorCategory.entries.forEach { cat ->
+                    FilterChipPixel(cat.shortTag, selectedCategory == cat) {
+                        selectedCategory = if (selectedCategory == cat) null else cat
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(sorted, key = { it.id }) { behavior ->
+                    val cat = BehaviorCategory.fromCode(behavior.category)
+                    val accent = categoryAccentColor(cat)
+                    val isPinned = behavior.id in pinnedIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isPinned) accent.copy(alpha = 0.16f) else DayTodayColors.StonePanel)
+                            .border(
+                                width = if (isPinned) 1.5.dp else 1.dp,
+                                color = if (isPinned) accent else DayTodayColors.SlateBorder
+                            )
+                            .clickable { onTogglePin(behavior.id) }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = behavior.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = DayTodayColors.BoneText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${cat.displayName} • ${behavior.usageCount} uses",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = DayTodayColors.MutedSlate
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(if (isPinned) accent else DayTodayColors.CryptSurface)
+                                .border(1.dp, if (isPinned) accent else DayTodayColors.SlateBorder)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (isPinned) "PINNED ★" else "PIN",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                color = if (isPinned) DayTodayColors.ObsidianBg else DayTodayColors.BoneText
+                            )
+                        }
+                    }
+                }
+            }
+            PixelActionButton(
+                text = "DONE",
+                onClick = onDismiss,
+                containerColor = DayTodayColors.GoldTrim.copy(alpha = 0.2f),
+                borderColor = DayTodayColors.GoldTrim,
+                textColor = DayTodayColors.GoldTrim,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BehaviorLibraryBottomSheet(
     state: DayTodayUiState,
     onDismiss: () -> Unit,
-    onLogBehavior: (BehaviorEntity) -> Unit
+    onLogBehavior: (BehaviorEntity) -> Unit,
+    onDeleteBehavior: (String) -> Unit,
+    onMergeBehaviors: (sourceId: String, targetId: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<BehaviorCategory?>(null) }
+    var manageMode by remember { mutableStateOf(false) }
+    var mergeSourceBehavior by remember { mutableStateOf<BehaviorEntity?>(null) }
+    var deleteCandidateBehavior by remember { mutableStateOf<BehaviorEntity?>(null) }
 
     val insightsById = remember(state.insightItems) {
         state.insightItems.associateBy { it.behavior.id }
@@ -845,17 +1386,27 @@ private fun BehaviorLibraryBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(520.dp)
+                .height(540.dp)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Behavior Library (Zero-Confirmation Tap)",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = DayTodayColors.GoldTrim
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (manageMode) "Manage Behavior Library" else "Behavior Library",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = DayTodayColors.GoldTrim
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChipPixel("TAP TO LOG", !manageMode) { manageMode = false }
+                    FilterChipPixel("MERGE / DEL", manageMode) { manageMode = true }
+                }
+            }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -899,7 +1450,10 @@ private fun BehaviorLibraryBottomSheet(
                             .fillMaxWidth()
                             .background(DayTodayColors.StonePanel)
                             .border(1.dp, accent.copy(alpha = 0.6f))
-                            .clickable { onLogBehavior(behavior) }
+                            .then(
+                                if (!manageMode) Modifier.clickable { onLogBehavior(behavior) }
+                                else Modifier
+                            )
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -919,18 +1473,373 @@ private fun BehaviorLibraryBottomSheet(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (behavior.baseWeight >= 0) "+LOG" else "DRAIN",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            color = accent
-                        )
+                        if (manageMode) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(DayTodayColors.CryptSurface)
+                                        .border(1.dp, DayTodayColors.BlueprintHighlight)
+                                        .clickable { mergeSourceBehavior = behavior }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "MERGE",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        color = DayTodayColors.BlueprintHighlight
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .background(DayTodayColors.CryptSurface)
+                                        .border(1.dp, DayTodayColors.ViceAccent)
+                                        .clickable { deleteCandidateBehavior = behavior }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "DEL",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        color = DayTodayColors.ViceAccent
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = if (behavior.baseWeight >= 0) "+LOG" else "DRAIN",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = accent
+                            )
+                        }
                     }
                 }
             }
         }
     }
+
+    mergeSourceBehavior?.let { source ->
+        MergeBehaviorTargetDialog(
+            source = source,
+            candidates = state.allBehaviors.filter { it.id != source.id },
+            onDismiss = { mergeSourceBehavior = null },
+            onConfirmMerge = { target ->
+                onMergeBehaviors(source.id, target.id)
+                mergeSourceBehavior = null
+            }
+        )
+    }
+
+    deleteCandidateBehavior?.let { target ->
+        DeleteBehaviorConfirmDialog(
+            behavior = target,
+            onDismiss = { deleteCandidateBehavior = null },
+            onConfirmDelete = {
+                onDeleteBehavior(target.id)
+                deleteCandidateBehavior = null
+            }
+        )
+    }
+}
+
+@Composable
+fun HabitLibraryManagerDialog(
+    behaviors: List<BehaviorEntity>,
+    onDismiss: () -> Unit,
+    onDeleteBehavior: (String) -> Unit,
+    onMergeBehaviors: (sourceId: String, targetId: String) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var mergeSource by remember { mutableStateOf<BehaviorEntity?>(null) }
+    var deleteCandidate by remember { mutableStateOf<BehaviorEntity?>(null) }
+
+    val filtered = behaviors.filter {
+        searchQuery.isBlank() || it.title.contains(searchQuery, ignoreCase = true)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DayTodayColors.CryptSurface,
+        title = {
+            Text(
+                text = "Manage Habit Library (${behaviors.size})",
+                fontFamily = FontFamily.Serif,
+                color = DayTodayColors.GoldTrim
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Delete accidental habits or merge duplicates into another habit while combining all past logs.",
+                    fontSize = 11.sp,
+                    color = DayTodayColors.MutedSlate
+                )
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search habits...", fontSize = 12.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DayTodayColors.GoldTrim,
+                        unfocusedBorderColor = DayTodayColors.SlateBorder,
+                        focusedTextColor = DayTodayColors.BoneText,
+                        unfocusedTextColor = DayTodayColors.BoneText
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filtered, key = { it.id }) { behavior ->
+                        val cat = BehaviorCategory.fromCode(behavior.category)
+                        val accent = categoryAccentColor(cat)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(DayTodayColors.StonePanel)
+                                .border(1.dp, accent.copy(alpha = 0.5f))
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = behavior.title,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = DayTodayColors.BoneText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${cat.shortTag} • ${behavior.usageCount} uses",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                    color = DayTodayColors.MutedSlate
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(DayTodayColors.CryptSurface)
+                                        .border(1.dp, DayTodayColors.BlueprintHighlight)
+                                        .clickable { mergeSource = behavior }
+                                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "MERGE",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp,
+                                        color = DayTodayColors.BlueprintHighlight
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .background(DayTodayColors.CryptSurface)
+                                        .border(1.dp, DayTodayColors.ViceAccent)
+                                        .clickable { deleteCandidate = behavior }
+                                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "DEL",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp,
+                                        color = DayTodayColors.ViceAccent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("DONE", color = DayTodayColors.GoldTrim, fontFamily = FontFamily.Monospace)
+            }
+        }
+    )
+
+    mergeSource?.let { source ->
+        MergeBehaviorTargetDialog(
+            source = source,
+            candidates = behaviors.filter { it.id != source.id },
+            onDismiss = { mergeSource = null },
+            onConfirmMerge = { target ->
+                onMergeBehaviors(source.id, target.id)
+                mergeSource = null
+            }
+        )
+    }
+
+    deleteCandidate?.let { target ->
+        DeleteBehaviorConfirmDialog(
+            behavior = target,
+            onDismiss = { deleteCandidate = null },
+            onConfirmDelete = {
+                onDeleteBehavior(target.id)
+                deleteCandidate = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun MergeBehaviorTargetDialog(
+    source: BehaviorEntity,
+    candidates: List<BehaviorEntity>,
+    onDismiss: () -> Unit,
+    onConfirmMerge: (BehaviorEntity) -> Unit
+) {
+    var filterQuery by remember { mutableStateOf("") }
+    var chosenTarget by remember { mutableStateOf<BehaviorEntity?>(null) }
+
+    val sortedCandidates = remember(candidates, source.id, filterQuery) {
+        candidates
+            .filter { filterQuery.isBlank() || it.title.contains(filterQuery, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<BehaviorEntity> { it.category == source.category }
+                    .thenByDescending { it.usageCount }
+                    .thenBy { it.title }
+            )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DayTodayColors.CryptSurface,
+        title = {
+            Text(
+                text = "Merge \"${source.title}\"",
+                fontFamily = FontFamily.Serif,
+                color = DayTodayColors.BlueprintHighlight
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(310.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Select the target habit to keep. All ${source.usageCount} logged uses and history from \"${source.title}\" will combine into the selected habit.",
+                    fontSize = 11.sp,
+                    color = DayTodayColors.BoneText
+                )
+                OutlinedTextField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    placeholder = { Text("Filter target habits...", fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DayTodayColors.GoldTrim,
+                        unfocusedBorderColor = DayTodayColors.SlateBorder,
+                        focusedTextColor = DayTodayColors.BoneText,
+                        unfocusedTextColor = DayTodayColors.BoneText
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    items(sortedCandidates, key = { it.id }) { candidate ->
+                        val selected = chosenTarget?.id == candidate.id
+                        val accent = categoryAccentColor(BehaviorCategory.fromCode(candidate.category))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (selected) DayTodayColors.GoldTrim.copy(alpha = 0.2f) else DayTodayColors.StonePanel)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) DayTodayColors.GoldTrim else DayTodayColors.SlateBorder
+                                )
+                                .clickable { chosenTarget = candidate }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = candidate.title,
+                                fontSize = 12.sp,
+                                color = DayTodayColors.BoneText,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${candidate.usageCount} uses",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                color = accent
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = chosenTarget != null,
+                onClick = { chosenTarget?.let(onConfirmMerge) }
+            ) {
+                Text("MERGE DATA", color = DayTodayColors.GoldTrim, fontFamily = FontFamily.Monospace)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("CANCEL", color = DayTodayColors.MutedSlate, fontFamily = FontFamily.Monospace)
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteBehaviorConfirmDialog(
+    behavior: BehaviorEntity,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DayTodayColors.CryptSurface,
+        title = {
+            Text(
+                text = "Delete \"${behavior.title}\"?",
+                fontFamily = FontFamily.Serif,
+                color = DayTodayColors.ViceAccent
+            )
+        },
+        text = {
+            Text(
+                text = "This permanently removes \"${behavior.title}\" and all ${behavior.usageCount} logged events associated with it. If you want to keep the history under another name, use MERGE instead.",
+                fontSize = 12.sp,
+                color = DayTodayColors.BoneText,
+                lineHeight = 17.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirmDelete) {
+                Text("DELETE", color = DayTodayColors.ViceAccent, fontFamily = FontFamily.Monospace)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("CANCEL", color = DayTodayColors.MutedSlate, fontFamily = FontFamily.Monospace)
+            }
+        }
+    )
 }
 
 @Composable

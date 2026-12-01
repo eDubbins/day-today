@@ -156,4 +156,19 @@ object MomentumPhysicsEngine {
     fun distanceDeltaForFrame(velocity: Double, dtSeconds: Float): Double {
         return velocity * dtSeconds * 0.00045
     }
+
+    /**
+     * Maps current momentum velocity [V_MIN, V_MAX] to horizontal avatar X coordinate
+     * on the virtual viewport so high momentum advances right and low momentum falls left.
+     */
+    fun computeAvatarScreenX(
+        velocity: Double,
+        minX: Float = 36f,
+        maxX: Float = 252f
+    ): Float {
+        val fraction = ((velocity - V_MIN) / (V_MAX - V_MIN))
+            .toFloat()
+            .coerceIn(0f, 1f)
+        return minX + fraction * (maxX - minX)
+    }
 }

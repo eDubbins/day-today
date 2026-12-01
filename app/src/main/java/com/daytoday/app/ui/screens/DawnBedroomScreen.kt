@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +26,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +37,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daytoday.app.data.local.BehaviorEntity
@@ -45,6 +52,320 @@ import com.daytoday.app.ui.components.categoryAccentColor
 import com.daytoday.app.ui.components.modalityAccentColor
 import com.daytoday.app.ui.renderer.SceneRenderer
 import com.daytoday.app.ui.theme.DayTodayColors
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun YesterdayReviewScreen(
+    state: DayTodayUiState,
+    renderer: SceneRenderer,
+    onLogYesterdayBehavior: (BehaviorEntity) -> Unit,
+    onRemoveYesterdayLog: (logId: String, behaviorId: String) -> Unit,
+    onContinueToDawnCheckIn: () -> Unit,
+    onAdvanceToNextDayForTest: () -> Unit = {}
+) {
+    val haptic = LocalHapticFeedback.current
+    val chronologicalYesterday = remember(state.yesterdayLogs) { state.yesterdayLogs.reversed() }
+    val timeFormatter = remember {
+        DateTimeFormatter.ofPattern("h:mm a").withZone(ZoneId.systemDefault())
+    }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<BehaviorCategory?>(null) }
+
+    val addableBehaviors = remember(state.allBehaviors, searchQuery, selectedCategory) {
+        state.allBehaviors.filter { b ->
+            val catOk = selectedCategory == null || b.category == selectedCategory?.code
+            val qOk = searchQuery.isBlank() || b.title.contains(searchQuery, ignoreCase = true)
+            catOk && qOk
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DayTodayColors.ObsidianBg)
+    ) {
+        SceneViewport(
+            renderer = renderer,
+            renderState = state.sceneState,
+            hudTitle = "DAWN HEARTH • YESTERDAY'S CHRONICLE",
+            hudSubtitle = "${chronologicalYesterday.size} events recorded yesterday • Review before dawn",
+            showMomentumBar = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.28f)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.72f)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // In-Universe Guided Reflection Prompt
+            PixelPanel(
+                borderColor = DayTodayColors.BlueprintHighlight.copy(alpha = 0.8f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "HEARTHSIDE REFLECTION • BEFORE THE CASTLE WAKES",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = DayTodayColors.BlueprintHighlight
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "Before today's expedition begins, take a quiet look back at yesterday's trail. Did a late meal, evening wind-down, quiet win, or late scroll happen after you retired?",
+                    fontSize = 11.sp,
+                    color = DayTodayColors.BoneText,
+                    lineHeight = 15.sp
+                )
+            }
+
+            // Chronological List of All Yesterday's Logged Occurrences with Individual Removal
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                item(key = "yesterday_logged_header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "YESTERDAY IN ORDER (${chronologicalYesterday.size})",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            color = DayTodayColors.GoldTrim
+                        )
+                        if (state.yesterdayRun?.sleepNotes?.isNotBlank() == true) {
+                            Text(
+                                text = "Note saved",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                color = DayTodayColors.WarmAmber
+                            )
+                        }
+                    }
+                }
+
+                if (chronologicalYesterday.isEmpty()) {
+                    item(key = "yesterday_empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(DayTodayColors.StonePanel)
+                                .border(1.dp, DayTodayColors.SlateBorder)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "No events recorded for yesterday yet. Tap any event below if you'd like to reconstruct yesterday, or skip straight into today.",
+                                fontSize = 11.sp,
+                                color = DayTodayColors.MutedSlate
+                            )
+                        }
+                    }
+                } else {
+                    items(chronologicalYesterday, key = { it.id }) { entry ->
+                        val cat = BehaviorCategory.fromCode(entry.category)
+                        val accent = categoryAccentColor(cat)
+                        val timeStr = runCatching {
+                            timeFormatter.format(Instant.ofEpochMilli(entry.loggedAt))
+                        }.getOrDefault("")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(DayTodayColors.StonePanel)
+                                .border(1.dp, accent.copy(alpha = 0.6f))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.title,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = DayTodayColors.BoneText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${cat.shortTag}  •  $timeStr  •  ${if (entry.impulseApplied >= 0) "+" else ""}${String.format("%.1f", entry.impulseApplied)}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                    color = accent
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(DayTodayColors.CryptSurface)
+                                    .border(1.dp, DayTodayColors.ViceAccent.copy(alpha = 0.85f))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onRemoveYesterdayLog(entry.id, entry.behaviorId)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "REMOVE",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    color = DayTodayColors.ViceAccent
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Add Forgotten Events to Yesterday
+                item(key = "yesterday_add_header") {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "ADD MISSED EVENT TO YESTERDAY (T-1)",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = DayTodayColors.BlueprintHighlight
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search habits to add to yesterday...", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DayTodayColors.GoldTrim,
+                            unfocusedBorderColor = DayTodayColors.SlateBorder,
+                            focusedTextColor = DayTodayColors.BoneText,
+                            unfocusedTextColor = DayTodayColors.BoneText,
+                            focusedContainerColor = DayTodayColors.CryptSurface,
+                            unfocusedContainerColor = DayTodayColors.CryptSurface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        val allSelected = selectedCategory == null
+                        Box(
+                            modifier = Modifier
+                                .background(if (allSelected) DayTodayColors.GoldTrim.copy(alpha = 0.2f) else DayTodayColors.StonePanel)
+                                .border(1.dp, if (allSelected) DayTodayColors.GoldTrim else DayTodayColors.SlateBorder)
+                                .clickable { selectedCategory = null }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "ALL",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                color = if (allSelected) DayTodayColors.GoldTrim else DayTodayColors.MutedSlate
+                            )
+                        }
+                        BehaviorCategory.entries.forEach { cat ->
+                            val selected = selectedCategory == cat
+                            val accent = categoryAccentColor(cat)
+                            Box(
+                                modifier = Modifier
+                                    .background(if (selected) accent.copy(alpha = 0.22f) else DayTodayColors.StonePanel)
+                                    .border(1.dp, if (selected) accent else DayTodayColors.SlateBorder)
+                                    .clickable { selectedCategory = if (selected) null else cat }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = cat.shortTag,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    color = if (selected) accent else DayTodayColors.MutedSlate
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        addableBehaviors.forEach { behavior ->
+                            val cat = BehaviorCategory.fromCode(behavior.category)
+                            val accent = categoryAccentColor(cat)
+                            Box(
+                                modifier = Modifier
+                                    .background(DayTodayColors.StonePanel)
+                                    .border(1.dp, accent.copy(alpha = 0.7f))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onLogYesterdayBehavior(behavior)
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "+ ${behavior.title}",
+                                    fontSize = 11.sp,
+                                    color = accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Primary Navigation to Restedness / Energy Check-In
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PixelActionButton(
+                    text = "Skip Review",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onContinueToDawnCheckIn()
+                    },
+                    borderColor = DayTodayColors.SlateBorder,
+                    textColor = DayTodayColors.MutedSlate,
+                    modifier = Modifier.weight(0.35f)
+                )
+                PixelActionButton(
+                    text = "BEGIN TODAY'S CHECK-IN  >",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onContinueToDawnCheckIn()
+                    },
+                    containerColor = DayTodayColors.GoldTrim.copy(alpha = 0.2f),
+                    borderColor = DayTodayColors.GoldTrim,
+                    textColor = DayTodayColors.GoldTrim,
+                    modifier = Modifier.weight(0.65f)
+                )
+            }
+
+            PixelActionButton(
+                text = "[TEST] End Current Day & Move to Next Day >>",
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onAdvanceToNextDayForTest()
+                },
+                borderColor = DayTodayColors.WarmAmber,
+                textColor = DayTodayColors.WarmAmber,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -114,7 +435,7 @@ fun DawnBedroomScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 PixelActionButton(
-                    text = "Catch-Up (T-1)",
+                    text = "Yesterday (${state.yesterdayLogs.size})",
                     onClick = onOpenCatchUp,
                     borderColor = DayTodayColors.BlueprintHighlight,
                     textColor = DayTodayColors.BlueprintHighlight

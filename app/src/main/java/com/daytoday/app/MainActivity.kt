@@ -36,6 +36,7 @@ import com.daytoday.app.ui.screens.DawnBedroomScreen
 import com.daytoday.app.ui.screens.DayExpeditionScreen
 import com.daytoday.app.ui.screens.HabitInsightsScreen
 import com.daytoday.app.ui.screens.RegionalMapScreen
+import com.daytoday.app.ui.screens.YesterdayReviewScreen
 import com.daytoday.app.ui.theme.DayTodayColors
 import com.daytoday.app.ui.theme.DayTodayTheme
 import kotlinx.coroutines.delay
@@ -90,6 +91,14 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                 when (state.activeTab) {
                     AppTab.EXPEDITION -> {
                         when (state.runPhase) {
+                            RunPhase.YESTERDAY_REVIEW -> YesterdayReviewScreen(
+                                state = state,
+                                renderer = viewModel.sceneRenderer,
+                                onLogYesterdayBehavior = viewModel::logCatchUpBehaviorForYesterday,
+                                onRemoveYesterdayLog = viewModel::removeYesterdayLogById,
+                                onContinueToDawnCheckIn = viewModel::proceedFromYesterdayReviewToDawnCheckIn,
+                                onAdvanceToNextDayForTest = viewModel::advanceToNextDayForTesting
+                            )
                             RunPhase.DAWN_CHECKIN -> DawnBedroomScreen(
                                 state = state,
                                 renderer = viewModel.sceneRenderer,
@@ -97,7 +106,7 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                                 onModalityChanged = viewModel::updateDraftModality,
                                 onStrengthChanged = viewModel::updateDraftStrength,
                                 onSleepNotesChanged = viewModel::updateDraftSleepNotes,
-                                onOpenCatchUp = { viewModel.setMorningCatchUpOpen(true) },
+                                onOpenCatchUp = viewModel::returnToYesterdayReview,
                                 onCloseCatchUp = { viewModel.setMorningCatchUpOpen(false) },
                                 onLogYesterdayBehavior = viewModel::logCatchUpBehaviorForYesterday,
                                 onSubmitDawnCheckIn = viewModel::submitDawnCheckIn,
@@ -119,6 +128,14 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                                 state = state,
                                 renderer = viewModel.sceneRenderer,
                                 onLogBehavior = viewModel::logBehavior,
+                                onToggleQuickBarBehavior = viewModel::toggleQuickBarBehavior,
+                                onOpenQuickBarEditor = { viewModel.setQuickBarEditorOpen(true) },
+                                onCloseQuickBarEditor = { viewModel.setQuickBarEditorOpen(false) },
+                                onTogglePinToQuickBar = viewModel::togglePinToQuickBar,
+                                onSubtractBehavior = viewModel::removeOneTodayLogForBehavior,
+                                onUndoLastLog = viewModel::undoLastTodayLog,
+                                onDeleteBehavior = viewModel::deleteBehaviorFromLibrary,
+                                onMergeBehaviors = viewModel::mergeBehaviorsInLibrary,
                                 onOpenLibrary = { viewModel.setBehaviorLibraryOpen(true) },
                                 onCloseLibrary = { viewModel.setBehaviorLibraryOpen(false) },
                                 onOpenCreateDialog = { viewModel.setCreateBehaviorOpen(true) },
@@ -148,7 +165,9 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                         onExportRunsCsv = viewModel::generateRunsCsv,
                         onExportLogsCsv = viewModel::generateLogsCsv,
                         onImportJson = viewModel::importJsonBackup,
-                        onSeedDemoHistory = viewModel::seedTenDayDemoHistory
+                        onSeedDemoHistory = viewModel::seedTenDayDemoHistory,
+                        onDeleteBehavior = viewModel::deleteBehaviorFromLibrary,
+                        onMergeBehaviors = viewModel::mergeBehaviorsInLibrary
                     )
                 }
             }

@@ -291,12 +291,31 @@ class DomainEnginesTest {
         val bpA2 = CastleBlueprintShifter.generateBlueprintForDate("2026-11-14", rooms)
         val bpB = CastleBlueprintShifter.generateBlueprintForDate("2026-11-15", rooms)
 
-        assertEquals(bpA1.rooms.map { it.shiftedX }, bpA2.rooms.map { it.shiftedX })
+        assertEquals(14, bpA1.columns)
+        assertEquals(12, bpA1.rows)
+        assertEquals(bpA1.rooms.map { it.shiftedX to it.rowFromTop }, bpA2.rooms.map { it.shiftedX to it.rowFromTop })
         assertNotEquals(bpA1.rooms.map { it.shiftedX }, bpB.rooms.map { it.shiftedX })
+        assertTrue("Expected connective SotN castle hallways/rooms", bpA1.connectiveRooms.isNotEmpty())
+        assertTrue("Expected doorway cutouts between connected sections", bpA1.doorways.isNotEmpty())
 
-        // Verify no two rooms share the same (shiftedX, rowFromTop)
-        val coords = bpA1.rooms.map { it.shiftedX to it.rowFromTop }
-        assertEquals(coords.size, coords.toSet().size)
+        // Verify zero cell collisions across all selectable chambers and connective rooms
+        val occupiedCells = mutableSetOf<Pair<Int, Int>>()
+        bpA1.rooms.forEach { sr ->
+            for (dy in 0 until sr.heightCells) {
+                for (dx in 0 until sr.widthCells) {
+                    val cell = (sr.shiftedX + dx) to (sr.rowFromTop + dy)
+                    assertTrue("Collision on chamber cell $cell", occupiedCells.add(cell))
+                }
+            }
+        }
+        bpA1.connectiveRooms.forEach { conn ->
+            for (dy in 0 until conn.heightCells) {
+                for (dx in 0 until conn.widthCells) {
+                    val cell = (conn.x + dx) to (conn.y + dy)
+                    assertTrue("Collision on connective cell $cell", occupiedCells.add(cell))
+                }
+            }
+        }
     }
 
     @Test
@@ -315,35 +334,39 @@ class DomainEnginesTest {
         val d4 = CastleTierInfo.montageDurationSecondsForTier(4)
         val d5 = CastleTierInfo.montageDurationSecondsForTier(5)
 
-        assertTrue(d3 >= 7.0f)
+        assertTrue(d3 in 30.0f..45.0f)
+        assertTrue(d0 in 30.0f..46.0f)
         assertTrue(d0 > d1 && d1 > d2 && d2 > d3)
         assertTrue(d5 > d4 && d4 > d3)
 
         val tier0Stages = CastleTierInfo.stageSpecsForTier(0)
-        assertEquals(4, tier0Stages.size)
-        assertEquals(AwakeningStageVisual.DANK_CLIFFS_CLIMB, tier0Stages[0])
-        assertEquals(AwakeningStageVisual.ENDLESS_STAIRS_ASCENT, tier0Stages[1])
+        assertEquals(5, tier0Stages.size)
+        assertEquals(AwakeningStageVisual.SUITE_DOOR_OPENING, tier0Stages[0])
+        assertEquals(AwakeningStageVisual.DANK_CLIFFS_CLIMB, tier0Stages[1])
+        assertEquals(AwakeningStageVisual.ENDLESS_STAIRS_ASCENT, tier0Stages[2])
         assertEquals(AwakeningStageVisual.COURTYARD_GATEHOUSE, tier0Stages.last())
 
         val tier3Stages = CastleTierInfo.stageSpecsForTier(3)
-        assertEquals(2, tier3Stages.size)
-        assertEquals(AwakeningStageVisual.CLOISTER_SUNBEAMS_WALK, tier3Stages.first())
+        assertEquals(3, tier3Stages.size)
+        assertEquals(AwakeningStageVisual.SUITE_DOOR_OPENING, tier3Stages[0])
+        assertEquals(AwakeningStageVisual.CLOISTER_SUNBEAMS_WALK, tier3Stages[1])
         assertEquals(AwakeningStageVisual.COURTYARD_GATEHOUSE, tier3Stages.last())
 
         val tier5Stages = CastleTierInfo.stageSpecsForTier(5)
-        assertEquals(4, tier5Stages.size)
-        assertEquals(AwakeningStageVisual.GOLDEN_CLOUDS_DRIFT, tier5Stages[0])
-        assertEquals(AwakeningStageVisual.SUNRISE_STAIRCASE_PAUSE, tier5Stages[1])
+        assertEquals(5, tier5Stages.size)
+        assertEquals(AwakeningStageVisual.SUITE_DOOR_OPENING, tier5Stages[0])
+        assertEquals(AwakeningStageVisual.GOLDEN_CLOUDS_DRIFT, tier5Stages[1])
+        assertEquals(AwakeningStageVisual.SUNRISE_STAIRCASE_PAUSE, tier5Stages[2])
         assertEquals(AwakeningStageVisual.COURTYARD_GATEHOUSE, tier5Stages.last())
 
         val startStage = CastleTierInfo.resolveMontageStage(5, 0.05f)
-        assertEquals(AwakeningStageVisual.GOLDEN_CLOUDS_DRIFT, startStage.visual)
+        assertEquals(AwakeningStageVisual.SUITE_DOOR_OPENING, startStage.visual)
         assertEquals(1, startStage.stageIndex)
-        assertEquals(4, startStage.totalStages)
+        assertEquals(5, startStage.totalStages)
 
         val endStage = CastleTierInfo.resolveMontageStage(5, 0.99f)
         assertEquals(AwakeningStageVisual.COURTYARD_GATEHOUSE, endStage.visual)
-        assertEquals(4, endStage.stageIndex)
+        assertEquals(5, endStage.stageIndex)
 
         assertEquals("0★ Depths", CastleTierInfo.shortSectorLabel(0))
         assertEquals("5★ Spire", CastleTierInfo.shortSectorLabel(5))
@@ -351,5 +374,18 @@ class DomainEnginesTest {
         assertEquals(5, CastleTierInfo.suggestedTierForRestedness(5))
         assertTrue(CastleTierInfo.doorwayWhisperForRestedness(1).contains("subterranean"))
         assertTrue(CastleTierInfo.doorwayWhisperForRestedness(5).contains("sunrise"))
+    }
+
+    @Test
+    fun avatarScreenX_progressesRightWithMomentumAndLeftWhenLow() {
+        val lowX = MomentumPhysicsEngine.computeAvatarScreenX(MomentumPhysicsEngine.V_MIN)
+        val midX = MomentumPhysicsEngine.computeAvatarScreenX(
+            (MomentumPhysicsEngine.V_MIN + MomentumPhysicsEngine.V_MAX) / 2.0
+        )
+        val highX = MomentumPhysicsEngine.computeAvatarScreenX(MomentumPhysicsEngine.V_MAX)
+
+        assertEquals(36f, lowX, 0.01f)
+        assertEquals(252f, highX, 0.01f)
+        assertTrue(midX > lowX && highX > midX)
     }
 }
