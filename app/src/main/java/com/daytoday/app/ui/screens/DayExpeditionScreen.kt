@@ -87,8 +87,7 @@ fun DayExpeditionScreen(
     onStartBedtime: () -> Unit,
     onSkipBedtimeMontage: () -> Unit,
     onGetBackUpToStudy: () -> Unit,
-    onOpenInsightsTab: () -> Unit = {},
-    onAdvanceToNextDayForTest: () -> Unit = {}
+    onOpenInsightsTab: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     val run = state.activeRun
@@ -147,7 +146,6 @@ fun DayExpeditionScreen(
                     onOpenCreateDialog = onOpenCreateDialog,
                     onGoToBed = onStartBedtime,
                     onSubtractBehavior = onSubtractBehavior,
-                    onAdvanceToNextDayForTest = onAdvanceToNextDayForTest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(0.65f)
@@ -169,7 +167,6 @@ fun DayExpeditionScreen(
                     state = state,
                     onGetBackUp = onGetBackUpToStudy,
                     onSubtractBehavior = onSubtractBehavior,
-                    onAdvanceToNextDayForTest = onAdvanceToNextDayForTest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(0.65f)
@@ -627,7 +624,6 @@ private fun CastleStudyContent(
     onOpenCreateDialog: () -> Unit,
     onGoToBed: () -> Unit,
     onSubtractBehavior: (String) -> Unit,
-    onAdvanceToNextDayForTest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -713,14 +709,6 @@ private fun CastleStudyContent(
             textColor = DayTodayColors.WarmAmber,
             modifier = Modifier.fillMaxWidth()
         )
-
-        PixelActionButton(
-            text = "[TEST] End Current Day & Move to Next Day >>",
-            onClick = onAdvanceToNextDayForTest,
-            borderColor = DayTodayColors.WarmAmber,
-            textColor = DayTodayColors.WarmAmber,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
@@ -785,7 +773,6 @@ private fun SleepingQuartersContent(
     state: DayTodayUiState,
     onGetBackUp: () -> Unit,
     onSubtractBehavior: (String) -> Unit,
-    onAdvanceToNextDayForTest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -817,13 +804,6 @@ private fun SleepingQuartersContent(
             containerColor = DayTodayColors.BlueprintHighlight.copy(alpha = 0.16f),
             borderColor = DayTodayColors.BlueprintHighlight,
             textColor = DayTodayColors.BlueprintHighlight,
-            modifier = Modifier.fillMaxWidth()
-        )
-        PixelActionButton(
-            text = "[TEST] End Current Day & Move to Next Day >>",
-            onClick = onAdvanceToNextDayForTest,
-            borderColor = DayTodayColors.WarmAmber,
-            textColor = DayTodayColors.WarmAmber,
             modifier = Modifier.fillMaxWidth()
         )
     }

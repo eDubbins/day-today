@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import com.daytoday.app.domain.AwakeningStageVisual
 import com.daytoday.app.domain.BiomeType
 import com.daytoday.app.domain.CastleTierInfo
@@ -361,9 +362,9 @@ class ProceduralSceneRenderer : SceneRenderer {
 
         when (stage.visual) {
             AwakeningStageVisual.SUITE_DOOR_OPENING -> drawSuiteDoorOpening(state.startingTier, phaseP, t)
-            AwakeningStageVisual.DANK_CLIFFS_CLIMB -> drawDankCliffsClimb(phaseP, t)
-            AwakeningStageVisual.ENDLESS_STAIRS_ASCENT -> drawEndlessStairsAscent(phaseP, t)
-            AwakeningStageVisual.CLOISTER_SUNBEAMS_WALK -> drawCloisterSunbeamsWalk(phaseP, t)
+            AwakeningStageVisual.DANK_CLIFFS_CLIMB -> drawDankCliffsClimb(state.startingTier, phaseP, t)
+            AwakeningStageVisual.ENDLESS_STAIRS_ASCENT -> drawEndlessStairsAscent(state.startingTier, phaseP, t)
+            AwakeningStageVisual.CLOISTER_SUNBEAMS_WALK -> drawCloisterSunbeamsWalk(state.startingTier, phaseP, t)
             AwakeningStageVisual.GOLDEN_CLOUDS_DRIFT -> drawGoldenCloudsDrift(phaseP, t)
             AwakeningStageVisual.SUNRISE_STAIRCASE_PAUSE -> drawSunriseStaircasePause(phaseP, t)
             AwakeningStageVisual.COURTYARD_GATEHOUSE -> drawCourtyardGatehouse(phaseP, t)
@@ -374,71 +375,90 @@ class ProceduralSceneRenderer : SceneRenderer {
         // Warm cozy sanctuary chamber interior framing the suite door
         drawStoneRoomShell(dimmed = false)
 
+        // Cozy bedside patterned rug & sanctuary hearth glow on the left
+        px(38f, 148f, 78f, 18f, Color(0xFF6B1D2F))
+        px(42f, 151f, 70f, 12f, Color(0xFF8A273D))
+        px(46f, 154f, 62f, 6f, Color(0xFFCFA85E).copy(alpha = 0.55f))
+
         // Cozy bedside sconce candles on left & right stone walls
         for (sx in listOf(58f, 256f)) {
             px(sx - 2f, 68f, 6f, 14f, Color(0xFF473429))
+            px(sx - 4f, 66f, 10f, 3f, Color(0xFF8C734B))
             val flicker = sin(t * 7.5f + sx) * 1.4f
-            px(sx - 10f, 44f, 22f, 24f, Color(0xFFFFB74D).copy(alpha = 0.14f))
+            px(sx - 12f, 42f, 26f, 26f, Color(0xFFFFB74D).copy(alpha = 0.16f))
             px(sx - 1f, 58f - flicker, 4f, 8f, Color(0xFFFF9800))
             px(sx, 60f - flicker * 0.5f, 2f, 4f, Color(0xFFFFE082))
         }
 
-        // Stone gothic doorway arch frame
+        // Stone gothic doorway arch frame with carved voussoir capstones
         val doorX = 122f
         val doorY = 30f
         val doorW = 76f
         val doorH = 106f
-        px(doorX - 8f, doorY - 8f, doorW + 16f, doorH + 8f, Color(0xFF2B2E42))
-        px(doorX - 4f, doorY - 4f, doorW + 8f, doorH + 4f, Color(0xFF3E435C))
+        px(doorX - 10f, doorY - 10f, doorW + 20f, doorH + 10f, Color(0xFF282B3E))
+        px(doorX - 5f, doorY - 5f, doorW + 10f, doorH + 5f, Color(0xFF3E445E))
+        px(doorX + 10f, doorY - 14f, doorW - 20f, 6f, Color(0xFF4B5270))
 
-        // Destination room / atmosphere revealed inside the doorway as the door opens
-        val floorGlowColor = when {
-            startingTier <= 1 -> {
-                // Dark subterranean cavern, cliff steps & subterranean water shimmer
-                px(doorX, doorY, doorW, doorH, Color(0xFF070B14))
-                px(doorX + 4f, doorY + 14f, 20f, 92f, Color(0xFF151E2E))
-                px(doorX + 52f, doorY + 26f, 20f, 80f, Color(0xFF1A2538))
-                px(doorX, doorY + 90f, doorW, 16f, Color(0xFF133A5C))
+        // Destination atmosphere revealed inside the doorway as the door opens (elevation color palette!)
+        val floorGlowColor = when (startingTier) {
+            0 -> {
+                // Deepest cool midnight-blue subterranean abyss & glowing cyan veins
+                px(doorX, doorY, doorW, doorH, Color(0xFF050A16))
+                px(doorX + 4f, doorY + 14f, 18f, 92f, Color(0xFF101D38))
+                px(doorX + 54f, doorY + 26f, 18f, 80f, Color(0xFF152647))
+                px(doorX + 8f, doorY + 38f, 3f, 16f, Color(0xFF3890BF))
+                px(doorX, doorY + 90f, doorW, 16f, Color(0xFF0D3054))
                 val shimmerOff = (t * 16f) % 16f
-                px(doorX + 10f + shimmerOff, doorY + 94f, 14f, 2f, Color(0xFF6CC0E5))
-                Color(0xFF5FA8D3)
+                px(doorX + 10f + shimmerOff, doorY + 94f, 14f, 2f, Color(0xFF5FB8E3))
+                Color(0xFF4CA3D4)
             }
-            startingTier == 2 -> {
-                // Torchlit stone cellar arches & oak barrels
-                px(doorX, doorY, doorW, doorH, Color(0xFF121624))
-                px(doorX, doorY + 86f, doorW, 20f, Color(0xFF282E42))
-                px(doorX + 48f, doorY + 62f, 20f, 24f, Color(0xFF4F3424)) // oak barrel
-                px(doorX + 48f, doorY + 68f, 20f, 3f, Color(0xFF2B2E42))
-                px(doorX + 14f, doorY + 34f, 4f, 12f, Color(0xFFFFB74D)) // torch
-                px(doorX + 8f, doorY + 28f, 16f, 18f, Color(0xFFFFB74D).copy(alpha = 0.22f))
-                Color(0xFFE09F5A)
+            1 -> {
+                // Cool slate-blue lower crypts & misty cistern arches
+                px(doorX, doorY, doorW, doorH, Color(0xFF0D172E))
+                px(doorX + 6f, doorY + 12f, 14f, 94f, Color(0xFF1C2D52))
+                px(doorX + 56f, doorY + 12f, 14f, 94f, Color(0xFF1C2D52))
+                px(doorX, doorY + 86f, doorW, 20f, Color(0xFF163D63))
+                val shimmerOff = (t * 14f) % 14f
+                px(doorX + 14f + shimmerOff, doorY + 91f, 16f, 2f, Color(0xFF79C6EB))
+                Color(0xFF6BB2DC)
             }
-            startingTier == 3 -> {
-                // Great Hall & Cloisters with sunlit gothic lancet window
-                px(doorX, doorY, doorW, doorH, Color(0xFF1B2034))
-                px(doorX + 26f, doorY + 14f, 24f, 52f, Color(0xFF8DB4E2))
-                px(doorX + 30f, doorY + 18f, 16f, 44f, Color(0xFFC5DCFA))
-                px(doorX, doorY + 88f, doorW, 18f, Color(0xFF39364A))
-                px(doorX + 18f, doorY + 66f, 40f, 40f, Color(0xFFFFE49E).copy(alpha = 0.18f))
-                Color(0xFFFFE49E)
+            2 -> {
+                // Brighter cool blue-stone cellar passage with warm hearth sconce & oak barrels
+                px(doorX, doorY, doorW, doorH, Color(0xFF17223B))
+                px(doorX, doorY + 84f, doorW, 22f, Color(0xFF2D3A59))
+                px(doorX + 48f, doorY + 60f, 20f, 24f, Color(0xFF593B2A))
+                px(doorX + 48f, doorY + 66f, 20f, 3f, Color(0xFF353E59))
+                px(doorX + 14f, doorY + 34f, 4f, 12f, Color(0xFFFFB74D))
+                px(doorX + 8f, doorY + 28f, 16f, 18f, Color(0xFFFFB74D).copy(alpha = 0.24f))
+                Color(0xFFDDA86E)
             }
-            startingTier == 4 -> {
-                // Grand Solar Suites with dawn sky, golden rim & crimson banner
-                px(doorX, doorY, doorW, 52f, Color(0xFF2E4478))
-                px(doorX, doorY + 42f, doorW, 30f, Color(0xFFE08E5C))
-                px(doorX, doorY + 72f, doorW, 34f, Color(0xFF3F3547))
-                px(doorX + 54f, doorY + 18f, 14f, 46f, Color(0xFF8C2434)) // crimson tapestry
-                px(doorX + 18f, doorY + 52f, 20f, 20f, Color(0xFFFFE599)) // sun glow
-                Color(0xFFF6C667)
+            3 -> {
+                // Balanced pleasant morning cloister with clear sky lancet window & sunbeam
+                px(doorX, doorY, doorW, doorH, Color(0xFF252D45))
+                px(doorX + 26f, doorY + 14f, 24f, 52f, Color(0xFF83BBE8))
+                px(doorX + 30f, doorY + 18f, 16f, 44f, Color(0xFFD3ECFF))
+                px(doorX, doorY + 88f, doorW, 18f, Color(0xFF47495E))
+                px(doorX + 18f, doorY + 66f, 40f, 40f, Color(0xFFFFE7A8).copy(alpha = 0.22f))
+                Color(0xFFFFE5A0)
+            }
+            4 -> {
+                // Vibrant sunrise-washed Grand Solar Suites with crimson banners & sunlit stair
+                px(doorX, doorY, doorW, 44f, Color(0xFF354F91))
+                px(doorX, doorY + 36f, doorW, 34f, Color(0xFFE68B60))
+                px(doorX, doorY + 70f, doorW, 36f, Color(0xFF52445C))
+                px(doorX + 54f, doorY + 16f, 14f, 48f, Color(0xFF9E263A))
+                px(doorX + 16f, doorY + 46f, 24f, 24f, Color(0xFFFFE58F))
+                Color(0xFFFFCA66)
             }
             else -> {
-                // Celestial Spire open dawn horizon & golden cloud bank
-                px(doorX, doorY, doorW, 38f, Color(0xFF1E2D5E))
-                px(doorX, doorY + 38f, doorW, 36f, Color(0xFFD68659))
-                px(doorX, doorY + 74f, doorW, 32f, Color(0xFFF6C667))
-                px(doorX + 34f, doorY + 42f, 22f, 22f, Color(0xFFFFF0B0))
-                px(doorX + 8f, doorY + 72f, 60f, 12f, Color(0xFFFFF3C4))
-                Color(0xFFFFE58F)
+                // Brilliant Celestial Spire colorful dawn sky, glowing sun & rose-gold clouds
+                px(doorX, doorY, doorW, 34f, Color(0xFF284291))
+                px(doorX, doorY + 30f, doorW, 28f, Color(0xFFA0598C))
+                px(doorX, doorY + 54f, doorW, 24f, Color(0xFFF09160))
+                px(doorX, doorY + 76f, doorW, 30f, Color(0xFFFFD972))
+                px(doorX + 32f, doorY + 40f, 24f, 24f, Color(0xFFFFF4BD))
+                px(doorX + 6f, doorY + 74f, 64f, 12f, Color(0xFFFFF5CC))
+                Color(0xFFFFE585)
             }
         }
 
@@ -448,13 +468,13 @@ class ProceduralSceneRenderer : SceneRenderer {
 
         // Spill light across the bedroom wooden floor proportional to door opening
         if (easedOpen > 0.05f) {
-            val spillW = 28f + easedOpen * 46f
+            val spillW = 28f + easedOpen * 48f
             px(
                 x = doorX + (doorW - spillW) * 0.5f,
                 y = 136f,
                 w = spillW,
                 h = 30f,
-                color = floorGlowColor.copy(alpha = 0.22f * easedOpen)
+                color = floorGlowColor.copy(alpha = 0.24f * easedOpen)
             )
         }
 
@@ -462,12 +482,11 @@ class ProceduralSceneRenderer : SceneRenderer {
         val currentDoorW = (doorW * (1f - easedOpen * 0.85f)).coerceAtLeast(10f)
         px(doorX, doorY, currentDoorW, doorH, Color(0xFF523222))
         px(doorX + 2f, doorY + 3f, (currentDoorW - 4f).coerceAtLeast(4f), doorH - 6f, Color(0xFF69412D))
-        // Vertical plank seams
         if (currentDoorW > 28f) {
             px(doorX + currentDoorW * 0.34f, doorY + 4f, 2f, doorH - 8f, Color(0xFF3E2418))
             px(doorX + currentDoorW * 0.68f, doorY + 4f, 2f, doorH - 8f, Color(0xFF3E2418))
         }
-        // Iron hinge straps & brass latch handle
+        // Iron hinge straps, studs & brass latch handle
         px(doorX, doorY + 20f, currentDoorW * 0.72f, 4f, Color(0xFF3A4154))
         px(doorX, doorY + 78f, currentDoorW * 0.72f, 4f, Color(0xFF3A4154))
         px(doorX + (currentDoorW - 9f).coerceAtLeast(3f), doorY + 56f, 5f, 5f, Color(0xFFE0B85A))
@@ -480,7 +499,6 @@ class ProceduralSceneRenderer : SceneRenderer {
                 Triple(68f + approachP * 38f, 114f, 1.5)
             }
             phaseP <= 0.72f -> {
-                // Standing attentively at the threshold as the door opens
                 Triple(106f, 114f, 0.0)
             }
             else -> {
@@ -491,41 +509,73 @@ class ProceduralSceneRenderer : SceneRenderer {
         drawAdventurerSprite(x = heroX, y = heroY, velocity = heroVel, clock = t, carryingLantern = needsLantern)
     }
 
-    private fun DrawScope.drawDankCliffsClimb(phaseP: Float, t: Float) {
-        // Deep subterranean chasm backdrop
-        px(0f, 0f, 320f, 180f, Color(0xFF070A12))
-        px(24f, 0f, 272f, 180f, Color(0xFF0B101C))
+    private fun DrawScope.drawDankCliffsClimb(startingTier: Int, phaseP: Float, t: Float) {
+        // Cool subterranean blues that gradually brighten as the hero ascends higher
+        val elevationFactor = ((if (startingTier <= 0) 0.0f else 0.32f) + phaseP * 0.48f).coerceIn(0f, 1f)
+        val chasmDeep = lerp(Color(0xFF050A16), Color(0xFF10203D), elevationFactor)
+        val chasmMid = lerp(Color(0xFF091224), Color(0xFF172C52), elevationFactor)
+        val outerRock = lerp(Color(0xFF101B33), Color(0xFF21365E), elevationFactor)
+        val innerSpire = lerp(Color(0xFF142240), Color(0xFF28416E), elevationFactor)
+        val strataBand = lerp(Color(0xFF1A2B4F), Color(0xFF314F82), elevationFactor)
+        val ledgeStone = lerp(Color(0xFF253A66), Color(0xFF3F6199), elevationFactor)
+        val mossTint = lerp(Color(0xFF215B69), Color(0xFF38828F), elevationFactor)
 
-        // Vertical cliff faces on left and right framing the central climbable rock spire
-        px(0f, 0f, 82f, 180f, Color(0xFF131926))
-        px(238f, 0f, 82f, 180f, Color(0xFF131926))
-        px(94f, 0f, 132f, 180f, Color(0xFF182030))
+        // Subterranean chasm backdrop & rock spires
+        px(0f, 0f, 320f, 180f, chasmDeep)
+        px(24f, 0f, 272f, 180f, chasmMid)
+        px(0f, 0f, 82f, 180f, outerRock)
+        px(238f, 0f, 82f, 180f, outerRock)
+        px(94f, 0f, 132f, 180f, innerSpire)
 
-        // Scrolling damp strata & dripping moss patches (scrolls downward as hero climbs up)
-        val climbScroll = phaseP * 140f
-        for (band in 0..9) {
-            val y = ((band * 24f + climbScroll) % 210f) - 24f
-            px(0f, y, 82f, 8f, Color(0xFF1C2436))
-            px(238f, y + 8f, 82f, 8f, Color(0xFF1C2436))
-            // Wet rock ledges alternating across the cliff face
-            val ledgeX = if (band % 2 == 0) 98f else 156f
-            px(ledgeX, y + 6f, 62f, 10f, Color(0xFF28344B))
-            px(ledgeX + 2f, y + 4f, 58f, 3f, Color(0xFF295C52)) // damp lichen / moss
-            px(ledgeX + 6f, y + 16f, 3f, 5f, Color(0xFF4CA3C9)) // water bead
+        // Hanging ceiling stalactites
+        for (st in 0..9) {
+            val stx = 18f + st * 31f
+            val sth = 10f + (st % 3) * 6f
+            px(stx, 0f, 6f, sth, ledgeStone)
+            px(stx + 2f, sth, 2f, 4f, outerRock)
         }
 
-        // Dark underground water lapping below
-        px(0f, 158f, 320f, 22f, Color(0xFF0C2338))
+        // Seamless vertical cliff ledges & mineral veins scrolling cleanly past top & bottom edges
+        val bandSpacing = 24f
+        val scrollWorld = phaseP * 144f
+        val baseBand = floor(scrollWorld / bandSpacing).toInt()
+        val bandOffset = scrollWorld - baseBand * bandSpacing
+        for (slot in -1..8) {
+            val worldIdx = baseBand - slot
+            val y = slot * bandSpacing + bandOffset
+            px(0f, y, 82f, 8f, strataBand)
+            px(238f, y + 8f, 82f, 8f, strataBand)
+
+            // Glowing crystal cluster embedded in side cliff walls
+            if (abs(worldIdx) % 2 == 0) {
+                px(68f, y - 4f, 5f, 7f, Color(0xFF53B8E0).copy(alpha = 0.75f))
+                px(73f, y - 2f, 4f, 5f, Color(0xFF90E0F7).copy(alpha = 0.85f))
+            } else {
+                px(246f, y + 2f, 5f, 7f, Color(0xFF53B8E0).copy(alpha = 0.75f))
+            }
+
+            // Wet rock climb ledges locked cleanly to world index
+            val ledgeX = if (abs(worldIdx) % 2 == 0) 98f else 156f
+            px(ledgeX, y + 6f, 62f, 10f, ledgeStone)
+            px(ledgeX + 2f, y + 4f, 58f, 3f, mossTint)
+            px(ledgeX + 8f, y + 16f, 3f, 5f, Color(0xFF5AC2E6))
+            px(ledgeX + 44f, y + 16f, 2f, 4f, Color(0xFF5AC2E6))
+        }
+
+        // Dark cool-blue subterranean pool lapping below
+        val waterBase = lerp(Color(0xFF0A2442), Color(0xFF164170), elevationFactor)
+        px(0f, 156f, 320f, 24f, waterBase)
         val rippleOff = (t * 20f) % 24f
-        for (r in 0..13) {
-            px(r * 24f + rippleOff - 12f, 161f, 10f, 2f, Color(0xFF3E7CA6))
+        for (r in -1..13) {
+            px(r * 24f + rippleOff, 160f, 11f, 2f, Color(0xFF529FD1))
+            px(r * 24f - rippleOff * 0.5f + 12f, 168f, 7f, 2f, Color(0xFF79C6EB).copy(alpha = 0.65f))
         }
 
         // Falling subterranean water droplets
         for (d in 0..10) {
             val dx = 36f + ((d * 29f) % 248f)
-            val dy = ((d * 23f + t * 95f) % 158f)
-            px(dx, dy, 2f, 6f, Color(0xFF63B8DE).copy(alpha = 0.7f))
+            val dy = ((d * 23f + t * 95f) % 156f)
+            px(dx, dy, 2f, 6f, Color(0xFF74C9EB).copy(alpha = 0.72f))
         }
 
         // Adventurer scaling cliff holds upward with brass lantern
@@ -542,46 +592,84 @@ class ProceduralSceneRenderer : SceneRenderer {
         drawAdventurerSprite(x = heroX, y = heroY, velocity = 1.4, clock = t, carryingLantern = true)
     }
 
-    private fun DrawScope.drawEndlessStairsAscent(phaseP: Float, t: Float) {
-        // Vaulted subterranean stone stairwell
-        px(0f, 0f, 320f, 180f, Color(0xFF0B0E18))
-        val scroll = phaseP * 240f
-        for (row in 0..12) {
-            val y = ((row * 16f + scroll) % 192f) - 16f
-            px(0f, y, 320f, 14f, Color(0xFF141A29))
+    private fun DrawScope.drawEndlessStairsAscent(startingTier: Int, phaseP: Float, t: Float) {
+        // Cool blues & dark dungeon tones that brighten steadily toward ground level
+        val tierFloor = when (startingTier) {
+            0 -> 0.12f
+            1 -> 0.34f
+            else -> 0.56f
+        }
+        val elevBright = (tierFloor + phaseP * 0.42f).coerceIn(0f, 1f)
+        val bgWall = lerp(Color(0xFF0A1226), Color(0xFF1F3359), elevBright)
+        val masonryBrick = lerp(Color(0xFF121E3B), Color(0xFF2B4370), elevBright)
+        val columnStone = lerp(Color(0xFF19284D), Color(0xFF345082), elevBright)
+        val alcoveDark = lerp(Color(0xFF070D1C), Color(0xFF152542), elevBright)
+        val stairBody = lerp(Color(0xFF203057), Color(0xFF425D8F), elevBright)
+        val stairTop = lerp(Color(0xFF3B5282), Color(0xFF6985B8), elevBright)
+
+        // Vaulted subterranean stone stairwell spanning the full viewing window
+        px(0f, 0f, 320f, 180f, bgWall)
+        val scroll = phaseP * 180f
+        val brickRowH = 16f
+        val brickOff = scroll % brickRowH
+        for (row in -1..12) {
+            val y = row * brickRowH + brickOff
+            px(0f, y, 320f, 14f, masonryBrick)
         }
 
-        // Towering archway columns
-        px(16f, 0f, 20f, 180f, Color(0xFF1E2438))
-        px(284f, 0f, 20f, 180f, Color(0xFF1E2438))
+        // Cool upper stairwell daylight spill creeping down from the top-right landing
+        if (elevBright > 0.45f) {
+            val glowAlpha = ((elevBright - 0.45f) / 0.55f) * 0.24f
+            px(236f, 0f, 84f, 68f, Color(0xFF8EC5F0).copy(alpha = glowAlpha))
+        }
 
-        // Wall torch sconces
-        for (s in 0..1) {
-            val tx = 44f + s * 116f
-            val ty = 44f + s * 18f
-            px(tx, ty + 6f, 4f, 12f, Color(0xFF4A3628))
-            val flicker = sin(t * 9f + s * 2f) * 1.5f
+        // Recessed gothic wall niches & stone pillars behind the full-width staircase
+        for (n in 0..2) {
+            val nx = 34f + n * 102f
+            val ny = 24f - n * 6f
+            px(nx, ny, 38f, 64f, alcoveDark)
+            px(nx + 4f, ny - 6f, 30f, 8f, alcoveDark)
+            px(nx - 6f, 0f, 8f, 180f, columnStone)
+        }
+        px(306f, 0f, 14f, 180f, columnStone)
+
+        // Subterranean waterfall visible through right archway before climbing past it
+        px(244f, 18f, 26f, 140f, lerp(Color(0xFF16385E), Color(0xFF285F94), elevBright))
+        for (drop in 0..11) {
+            val wy = 18f + ((drop * 12f + t * 88f) % 136f)
+            px(247f + (drop % 3) * 7f, wy, 3f, 8f, Color(0xFF70C5E8))
+        }
+
+        // Flickering wall torch sconces positioned cleanly along the stairwell
+        for (s in 0..2) {
+            val tx = 20f + s * 104f
+            val ty = 72f - s * 16f
+            px(tx, ty + 6f, 4f, 12f, Color(0xFF4F3A2C))
+            val flicker = sin(t * 9f + s * 2.1f) * 1.5f
+            px(tx - 8f, ty - 8f, 20f, 20f, Color(0xFFFFB74D).copy(alpha = 0.14f))
             px(tx - 1f, ty - flicker, 6f, 7f, Color(0xFFFF9B3D))
             px(tx, ty + 1f - flicker * 0.5f, 4f, 4f, Color(0xFFFFE082))
         }
 
-        // Subterranean waterfall cascading down the right chasm
-        px(236f, 0f, 28f, 180f, Color(0xFF1B3B5C))
-        for (drop in 0..13) {
-            val wy = ((drop * 14f + t * 88f) % 180f)
-            px(240f + (drop % 3) * 7f, wy, 3f, 9f, Color(0xFF6CC0E5))
+        // Full-width ascending stone staircase (0f -> 320f edge-to-edge)
+        val stepCount = 16
+        val stepW = 20f
+        for (step in 0 until stepCount) {
+            val sx = step * stepW
+            val sy = 156f - step * 6.2f
+            px(sx, sy, stepW, 180f - sy, stairBody)
+            px(sx, sy, stepW, 3f, stairTop)
+            px(sx, sy + 3f, stepW, 1.5f, bgWall) // shadow lip under step nosing
+            // Carved stone balusters every other step
+            if (step % 2 == 1) {
+                px(sx + 6f, sy - 14f, 3f, 14f, stairBody)
+                px(sx + 5f, sy - 16f, 5f, 3f, stairTop)
+            }
         }
 
-        // Endless ascending stone staircase diagonal
-        for (step in 0..12) {
-            val sx = 34f + step * 17f
-            val sy = 156f - step * 8f
-            px(sx, sy, 22f, 180f - sy, Color(0xFF2B3247))
-            px(sx, sy, 22f, 3f, Color(0xFF495370))
-        }
-
-        val heroX = 52f + phaseP * 146f
-        val heroY = 128f - phaseP * 68f
+        val heroX = 22f + phaseP * 246f
+        val heroStepY = 156f - (heroX / stepW) * 6.2f
+        val heroY = heroStepY - 24f
         val haloRadius = 36f + sin(t * 6f) * 3f
         px(
             heroX - haloRadius,
@@ -590,154 +678,278 @@ class ProceduralSceneRenderer : SceneRenderer {
             haloRadius * 1.8f,
             Color(0xFFFFC154).copy(alpha = 0.14f)
         )
-        drawAdventurerSprite(x = heroX, y = heroY, velocity = 1.6, clock = t, carryingLantern = true)
+        drawAdventurerSprite(x = heroX, y = heroY, velocity = 1.6, clock = t, carryingLantern = startingTier <= 1)
     }
 
-    private fun DrawScope.drawCloisterSunbeamsWalk(phaseP: Float, t: Float) {
-        px(0f, 0f, 320f, 180f, Color(0xFF1A1B29))
-        val scroll = phaseP * 180f
+    private fun DrawScope.drawCloisterSunbeamsWalk(startingTier: Int, phaseP: Float, t: Float) {
+        // Gentle color convergence: warmer dawn carry if descending from upper tiers, crisp morning baseline by end
+        val warmCarry = if (startingTier >= 4) (1f - phaseP) * 0.45f else 0f
+        val coolCarry = if (startingTier <= 1) (1f - phaseP) * 0.30f else 0f
+        val wallBase = lerp(
+            lerp(Color(0xFF282E42), Color(0xFF3E354A), warmCarry),
+            Color(0xFF1B2740),
+            coolCarry
+        )
+        val archStone = lerp(Color(0xFF353D57), Color(0xFF4E445C), warmCarry)
+        val floorBase = lerp(Color(0xFF474A5E), Color(0xFF594D5C), warmCarry)
+        val windowSky = lerp(Color(0xFF83BBE8), Color(0xFFFFC785), warmCarry)
+        val sunbeamColor = lerp(Color(0xFFFFE7A8), Color(0xFFFFD07B), warmCarry)
+
+        px(0f, 0f, 320f, 180f, wallBase)
+        px(0f, 0f, 320f, 16f, archStone)
+        px(0f, 120f, 320f, 14f, archStone) // stone wainscoting trim
+
+        val spacing = 96f
+        val scroll = phaseP * 192f
+        val offset = scroll % spacing
         val sx = size.width / VIRTUAL_WIDTH
         val sy = size.height / VIRTUAL_HEIGHT
 
-        // Gothic lancet windows & diagonal morning sunbeams
-        for (w in 0..3) {
-            val wx = ((w * 96f - scroll % 96f) + 320f) % 384f - 40f
-            px(wx, 18f, 24f, 64f, Color(0xFF93B8E8))
-            px(wx + 4f, 22f, 16f, 56f, Color(0xFFC5DCFA))
+        // Off-screen-to-off-screen tiling so statues & lancet windows exit smoothly off the left edge
+        for (i in -1..4) {
+            val wx = i * spacing - offset
+
+            // Gothic lancet window with pointed arch & stained-glass mullions
+            px(wx + 2f, 16f, 28f, 68f, archStone)
+            px(wx + 6f, 20f, 20f, 60f, windowSky)
+            px(wx + 10f, 14f, 12f, 8f, windowSky)
+            px(wx + 15f, 16f, 2f, 64f, wallBase) // central vertical mullion
+            px(wx + 6f, 46f, 20f, 2f, wallBase) // horizontal transom
+
+            // Diagonal morning sunbeam polygon scaled accurately to Canvas pixels
             val beam = Path().apply {
-                moveTo(wx * sx, 82f * sy)
-                lineTo((wx + 24f) * sx, 82f * sy)
-                lineTo((wx + 58f) * sx, 134f * sy)
+                moveTo((wx + 6f) * sx, 80f * sy)
+                lineTo((wx + 26f) * sx, 80f * sy)
+                lineTo((wx + 64f) * sx, 134f * sy)
                 lineTo((wx + 24f) * sx, 134f * sy)
                 close()
             }
             drawPath(
                 path = beam,
-                color = Color(0xFFFFE49E).copy(alpha = 0.16f)
+                color = sunbeamColor.copy(alpha = 0.20f)
             )
-            // Suit of armor pedestal between windows
-            px(wx + 52f, 84f, 14f, 48f, Color(0xFF475066))
-            px(wx + 55f, 76f, 8f, 10f, Color(0xFF6B7691))
+
+            // Floating morning dust motes inside the sunbeam
+            val moteY = 92f + (sin(t * 2.2f + i) * 6f)
+            px(wx + 28f, moteY, 2f, 2f, Color(0xFFFFF4C7).copy(alpha = 0.7f))
+            px(wx + 38f, moteY + 14f, 2f, 2f, Color(0xFFFFF4C7).copy(alpha = 0.55f))
+
+            // Detailed armored knight statue on carved pedestal between windows
+            val statX = wx + 52f
+            // Carved plinth base
+            px(statX - 2f, 124f, 20f, 10f, Color(0xFF3E455C))
+            px(statX, 120f, 16f, 4f, Color(0xFF56607D))
+            // Greaves, torso armor & shield
+            px(statX + 2f, 104f, 5f, 16f, Color(0xFF525C78))
+            px(statX + 9f, 104f, 5f, 16f, Color(0xFF525C78))
+            px(statX + 1f, 84f, 14f, 20f, Color(0xFF636F8F))
+            px(statX - 1f, 84f, 4f, 7f, Color(0xFF7B88AD)) // left pauldron
+            px(statX + 13f, 84f, 4f, 7f, Color(0xFF7B88AD)) // right pauldron
+            // Helmet & crimson plume
+            px(statX + 4f, 73f, 8f, 11f, Color(0xFF7B88AD))
+            px(statX + 6f, 77f, 4f, 2f, Color(0xFF1F2436)) // visor slit
+            px(statX + 5f, 68f, 5f, 5f, Color(0xFF8C2434)) // knight crest
+            // Upright greatsword beside statue
+            px(statX + 16f, 72f, 2f, 48f, Color(0xFFA7B5D6))
+            px(statX + 14f, 86f, 6f, 2f, Color(0xFFCFA85E))
         }
-        px(0f, 134f, 320f, 46f, Color(0xFF2D2A3A))
-        px(0f, 134f, 320f, 4f, Color(0xFF4B475F))
-        val heroX = 64f + phaseP * 130f
+
+        // Checkered sunlit flagstones floor scrolling seamlessly with hall
+        px(0f, 134f, 320f, 46f, floorBase)
+        px(0f, 134f, 320f, 4f, Color(0xFF6B708A))
+        val tileSpacing = 32f
+        val tileOff = scroll % tileSpacing
+        for (ti in -1..11) {
+            val tx = ti * tileSpacing - tileOff
+            px(tx, 142f, 16f, 10f, floorBase.copy(alpha = 0.72f))
+            px(tx + 16f, 156f, 16f, 12f, Color(0xFF3A3D4F))
+        }
+
+        val heroX = 64f + phaseP * 136f
         drawAdventurerSprite(x = heroX, y = 110f, velocity = 2.0, clock = t, carryingLantern = false)
     }
 
     private fun DrawScope.drawGoldenCloudsDrift(phaseP: Float, t: Float) {
-        // Celestial dawn sky gradient
-        px(0f, 0f, 320f, 52f, Color(0xFF1D2C59))
-        px(0f, 52f, 320f, 46f, Color(0xFF6A4E78))
-        px(0f, 98f, 320f, 46f, Color(0xFFD68659))
-        px(0f, 144f, 320f, 36f, Color(0xFFF6C667))
+        // Tier 5: Vibrant, radiant, colorful celestial dawn that softens slightly downward toward Tier 4
+        val skyZenith = lerp(Color(0xFF284291), Color(0xFF2F4B8A), phaseP)
+        val skyRose = lerp(Color(0xFFA35B8E), Color(0xFFB3637E), phaseP)
+        val skyCoral = lerp(Color(0xFFF09160), Color(0xFFE38C5E), phaseP)
+        val skyGold = lerp(Color(0xFFFFD86B), Color(0xFFF6C667), phaseP)
 
-        // Distant Celestial Spire battlement silhouette on the left sky
-        val spireLift = phaseP * 24f
-        px(16f, 28f - spireLift, 32f, 90f, Color(0xFF23253D))
-        px(12f, 22f - spireLift, 8f, 8f, Color(0xFF23253D))
-        px(28f, 22f - spireLift, 8f, 8f, Color(0xFF23253D))
-        px(42f, 22f - spireLift, 8f, 8f, Color(0xFF23253D))
+        px(0f, 0f, 320f, 44f, skyZenith)
+        px(0f, 44f, 320f, 44f, skyRose)
+        px(0f, 88f, 320f, 46f, skyCoral)
+        px(0f, 134f, 320f, 46f, skyGold)
 
-        // Drifting golden dawn cloud layers rising gently upward relative to descending hero
-        val cloudLift = phaseP * 48f
+        // Glowing dawn sun peeking over cloud sea
+        px(238f, 68f + phaseP * 14f, 32f, 32f, Color(0xFFFFF3B8))
+        px(230f, 60f + phaseP * 14f, 48f, 48f, Color(0xFFFFE585).copy(alpha = 0.25f))
+
+        // Fading morning stars in upper sky & distant silhouette birds
+        px(46f, 16f, 2f, 2f, Color(0xFFFFF6D6).copy(alpha = (1f - phaseP) * 0.7f))
+        px(138f, 22f, 2f, 2f, Color(0xFFFFF6D6).copy(alpha = (1f - phaseP) * 0.6f))
+        px(210f, 12f, 2f, 2f, Color(0xFFFFF6D6).copy(alpha = (1f - phaseP) * 0.65f))
+        for (b in 0..2) {
+            val bx = 180f + b * 24f - phaseP * 18f
+            val by = 48f + (b % 2) * 8f + sin(t * 4f + b) * 2f
+            px(bx, by, 4f, 2f, Color(0xFF473759))
+            px(bx + 3f, by + 1f, 3f, 2f, Color(0xFF473759))
+        }
+
+        // Detailed Celestial Spire battlement & observatory astrolabe receding at top-left
+        val spireLift = phaseP * 32f
+        px(14f, 24f - spireLift, 36f, 96f, Color(0xFF282B47))
+        px(10f, 18f - spireLift, 8f, 8f, Color(0xFF282B47))
+        px(28f, 18f - spireLift, 8f, 8f, Color(0xFF282B47))
+        px(44f, 18f - spireLift, 8f, 8f, Color(0xFF282B47))
+        px(24f, 40f - spireLift, 16f, 28f, Color(0xFFFFD878).copy(alpha = 0.55f)) // lit tower window
+        px(29f, 6f - spireLift, 6f, 14f, Color(0xFFCFA85E)) // brass astrolabe spire
+
+        // Seamless off-screen-to-off-screen multi-layer golden & rose clouds
+        val cloudSpan = 420f
+        val cloudLift = phaseP * 54f
         for (c in 0..5) {
-            val cx = ((c * 64f + t * (8f + (c % 3) * 3f)) % 360f) - 40f
-            val cy = ((54f + c * 24f - cloudLift + 180f) % 150f) + 26f
-            px(cx, cy, 72f, 14f, Color(0xFFFAD889).copy(alpha = 0.85f))
-            px(cx + 12f, cy - 6f, 48f, 8f, Color(0xFFFFF1BF).copy(alpha = 0.9f))
-            px(cx + 8f, cy + 12f, 56f, 5f, Color(0xFFD98759).copy(alpha = 0.7f))
+            val cx = (((c * 72f + t * (9f + (c % 3) * 3f)) % cloudSpan) - 80f)
+            val cy = ((46f + c * 24f - cloudLift + 180f) % 154f) + 22f
+            px(cx, cy, 76f, 14f, Color(0xFFFAD889).copy(alpha = 0.88f))
+            px(cx + 12f, cy - 6f, 52f, 8f, Color(0xFFFFF4C4).copy(alpha = 0.92f))
+            px(cx + 8f, cy + 12f, 60f, 5f, Color(0xFFE38E6B).copy(alpha = 0.72f))
         }
 
         // Adventurer buoyed gently downward on a foreground golden cloud cushion
         val heroX = 72f + phaseP * 116f
         val heroY = 38f + phaseP * 74f + sin(t * 2.5f) * 3f
-        px(heroX - 20f, heroY + 22f, 54f, 10f, Color(0xFFFFF0B8))
+        px(heroX - 20f, heroY + 22f, 54f, 10f, Color(0xFFFFF2BD))
         px(heroX - 14f, heroY + 29f, 42f, 6f, Color(0xFFE5A45C))
         drawAdventurerSprite(x = heroX, y = heroY, velocity = 0.4, clock = t, carryingLantern = false)
     }
 
     private fun DrawScope.drawSunriseStaircasePause(phaseP: Float, t: Float) {
-        // Dawn sky brightening gently as the hero watches sunrise
+        // Tier 4: Bright dawn transitioning gently downward toward pleasant morning light
+        val morningEase = phaseP.coerceIn(0f, 1f)
+        val skyTop = lerp(Color(0xFF2B4485), Color(0xFF4E85C4), morningEase)
+        val skyMid = lerp(Color(0xFFD97F5D), Color(0xFF9AC2E6), morningEase)
+        val skyLow = lerp(Color(0xFFFAD075), Color(0xFFF5D8A8), morningEase)
+
+        px(0f, 0f, 320f, 58f, skyTop)
+        px(0f, 48f, 320f, 44f, skyMid)
+        px(0f, 82f, 320f, 56f, skyLow)
+
+        // Drifting dawn clouds across the sky
+        for (c in 0..3) {
+            val cx = (((c * 88f + t * 5f) % 400f) - 60f)
+            val cy = 26f + (c % 2) * 16f
+            px(cx, cy, 48f, 8f, Color(0xFFFFE5B8).copy(alpha = 0.55f))
+            px(cx + 10f, cy - 4f, 28f, 5f, Color(0xFFFFF6DC).copy(alpha = 0.65f))
+        }
+
+        // Rising golden sun with soft pulsing halo over distant mountain horizon
         val sunGlowBoost = ((phaseP - 0.25f) * 1.4f).coerceIn(0f, 1f)
-        px(0f, 0f, 320f, 62f, Color(0xFF283D6D))
-        px(0f, 48f, 320f, 46f, Color(0xFFD68659))
-        px(0f, 82f, 320f, 50f, Color(0xFFF6C667))
-
-        // Rising golden sun over distant mountain horizon
-        val sunY = 66f - sunGlowBoost * 16f
+        val sunY = 64f - sunGlowBoost * 16f
         px(208f, sunY, 34f, 34f, Color(0xFFFFEAA0))
-        px(202f, sunY - 4f, 46f, 42f, Color(0xFFFFE082).copy(alpha = 0.25f + sin(t * 3f) * 0.08f))
+        px(200f, sunY - 6f, 50f, 46f, Color(0xFFFFE082).copy(alpha = 0.28f + sin(t * 3f) * 0.08f))
 
-        // Distant mountain silhouette under horizon
-        drawMountain(baseX = 164f, baseY = 120f, width = 88f, height = 34f, rockColor = Color(0xFF473756), snowColor = Color(0xFF8C5F73))
-        drawMountain(baseX = 228f, baseY = 120f, width = 92f, height = 42f, rockColor = Color(0xFF392B47), snowColor = Color(0xFF7D536B))
+        // Distant mountain silhouette catching morning sunlight
+        drawMountain(baseX = 148f, baseY = 122f, width = 94f, height = 36f, rockColor = Color(0xFF564B6E), snowColor = Color(0xFFA87D8F))
+        drawMountain(baseX = 224f, baseY = 122f, width = 96f, height = 44f, rockColor = Color(0xFF473E5E), snowColor = Color(0xFF996F82))
 
-        // Upper stairs -> flat scenic balcony overlook in center -> lower stairs
-        // Left stairs (steps 0..3): x=20..116, y=80..98
-        for (step in 0..3) {
-            val sx = 20f + step * 24f
-            val sy = 80f + step * 6f
-            px(sx, sy, 26f, 180f - sy, Color(0xFF3E3546))
-            px(sx, sy, 26f, 3f, Color(0xFF8C2434)) // crimson runner
+        // Swaying crimson castle banners along left & right overlooks
+        for (bx in listOf(42f, 268f)) {
+            val sway = sin(t * 3f + bx) * 2f
+            px(bx, 114f, 14f, 32f, Color(0xFF8C2434))
+            px(bx + sway, 144f, 10f, 6f, Color(0xFFCFA85E))
         }
-        // Scenic balcony landing in center: x=116..204, y=104
-        px(116f, 104f, 88f, 76f, Color(0xFF473E4D))
-        px(116f, 104f, 88f, 3f, Color(0xFF8C2434))
-        // Balustrade pillars along landing overlook
-        px(120f, 94f, 4f, 10f, Color(0xFF6B5F73))
-        px(158f, 94f, 4f, 10f, Color(0xFF6B5F73))
-        px(198f, 94f, 4f, 10f, Color(0xFF6B5F73))
-        px(118f, 92f, 86f, 3f, Color(0xFF7A6D82))
 
-        // Lower stairs (steps 0..4): x=204..308, y=110..134
+        // Full-width grand staircase: left steps (0..108) -> balcony overlook (108..212) -> right steps (212..320)
         for (step in 0..4) {
-            val sx = 204f + step * 22f
-            val sy = 110f + step * 6f
-            px(sx, sy, 24f, 180f - sy, Color(0xFF3E3546))
-            px(sx, sy, 24f, 3f, Color(0xFF8C2434))
+            val sx = step * 22f
+            val sy = 78f + step * 5.2f
+            px(sx, sy, 22f, 180f - sy, Color(0xFF4B4359))
+            px(sx, sy, 22f, 3f, Color(0xFF9E263A))
+        }
+        px(108f, 104f, 104f, 76f, Color(0xFF544B63))
+        px(108f, 104f, 104f, 3f, Color(0xFF9E263A))
+        // Balustrade pillars & handrail along scenic overlook
+        for (pxBal in listOf(112f, 142f, 174f, 204f)) {
+            px(pxBal, 93f, 4f, 11f, Color(0xFF786E87))
+        }
+        px(108f, 91f, 104f, 3f, Color(0xFF8F849E))
+
+        for (step in 0..4) {
+            val sx = 212f + step * 22f
+            val sy = 109f + step * 5.2f
+            px(sx, sy, 22f, 180f - sy, Color(0xFF4B4359))
+            px(sx, sy, 22f, 3f, Color(0xFF9E263A))
         }
 
-        // Phase progression: walk down upper steps (0..0.30), PAUSE on overlook to watch sunrise (0.30..0.72), resume down lower steps (0.72..1.0)
         val (heroX, heroY, heroVel) = when {
             phaseP < 0.30f -> {
                 val p1 = phaseP / 0.30f
-                Triple(36f + p1 * 116f, 58f + p1 * 24f, 2.0)
+                Triple(28f + p1 * 124f, 56f + p1 * 26f, 2.0)
             }
             phaseP <= 0.72f -> {
-                // Standing quietly at the balcony overlook watching the sunrise
                 Triple(152f, 82f, 0.0)
             }
             else -> {
                 val p3 = (phaseP - 0.72f) / 0.28f
-                Triple(152f + p3 * 124f, 82f + p3 * 30f, 2.2)
+                Triple(152f + p3 * 134f, 82f + p3 * 30f, 2.2)
             }
         }
         drawAdventurerSprite(x = heroX, y = heroY, velocity = heroVel, clock = t, carryingLantern = false)
     }
 
     private fun DrawScope.drawCourtyardGatehouse(gateP: Float, t: Float) {
-        // Warm dawn sky
-        px(0f, 0f, 320f, 110f, Color(0xFF3E4E7A))
-        px(0f, 40f, 320f, 40f, Color(0xFF8C5F66))
-        px(0f, 75f, 320f, 40f, Color(0xFFE29D62))
-        // Courtyard walls & archway
-        px(0f, 0f, 76f, 180f, Color(0xFF252432))
-        px(244f, 0f, 76f, 180f, Color(0xFF252432))
-        px(76f, 0f, 168f, 32f, Color(0xFF2F2D3D))
-        // Rising iron portcullis
-        val gateY = 32f - gateP * 40f
+        // Pleasant, bright morning sky & sunlit landscape beyond the castle gate
+        px(0f, 0f, 320f, 48f, Color(0xFF4A86C8))   // clear cerulean morning zenith
+        px(0f, 48f, 320f, 44f, Color(0xFF89BDE6))  // crisp morning sky blue
+        px(0f, 92f, 320f, 38f, Color(0xFFF5D8A8))  // warm sunlit cream horizon
+
+        // Morning sun disc & drifting morning clouds visible through the gate
+        px(184f, 42f, 20f, 20f, Color(0xFFFFF3BA))
+        px(94f, 32f, 42f, 8f, Color(0xFFFFFFFF).copy(alpha = 0.72f))
+        px(102f, 27f, 24f, 6f, Color(0xFFFFFFFF).copy(alpha = 0.80f))
+
+        // Gentle green-blue morning hills visible beyond the courtyard archway
+        px(76f, 104f, 168f, 24f, Color(0xFF5D916D))
+        px(110f, 98f, 96f, 18f, Color(0xFF72A87A))
+
+        // Sunlit warm limestone gatehouse walls & battlement merlons
+        px(0f, 0f, 76f, 180f, Color(0xFF5A5B6E))
+        px(244f, 0f, 76f, 180f, Color(0xFF5A5B6E))
+        px(68f, 0f, 8f, 180f, Color(0xFF7B7A8C))   // inner sunlit highlight edge
+        px(244f, 0f, 8f, 180f, Color(0xFF7B7A8C))
+        px(76f, 0f, 168f, 30f, Color(0xFF666578))
+        px(76f, 28f, 168f, 4f, Color(0xFF8B8899))
+
+        // Green climbing ivy vines & fluttering royal morning pennants on the towers
+        px(62f, 18f, 14f, 34f, Color(0xFF3E784B))
+        px(72f, 28f, 10f, 24f, Color(0xFF4F915A))
+        px(244f, 16f, 16f, 28f, Color(0xFF3E784B))
+        val pennantWave = sin(t * 4f) * 2f
+        px(34f, 22f, 16f, 26f, Color(0xFF9E263A))
+        px(36f + pennantWave, 48f, 12f, 6f, Color(0xFFD9B45A))
+        px(270f, 22f, 16f, 26f, Color(0xFF9E263A))
+        px(272f - pennantWave, 48f, 12f, 6f, Color(0xFFD9B45A))
+
+        // Rising iron portcullis with metallic shine
+        val gateY = 30f - gateP * 40f
         for (bar in 0..8) {
-            px(86f + bar * 18f, gateY, 4f, 94f, Color(0xFF4C556B))
+            px(86f + bar * 18f, gateY, 4f, 94f, Color(0xFF5E6982))
+            px(87f + bar * 18f, gateY, 1f, 94f, Color(0xFF8C99B5))
         }
         for (cross in 0..3) {
-            px(78f, gateY + 20f + cross * 22f, 164f, 4f, Color(0xFF3A4154))
+            px(78f, gateY + 20f + cross * 22f, 164f, 4f, Color(0xFF454E63))
         }
-        // Sunlit cobblestone courtyard floor
-        px(0f, 126f, 320f, 54f, Color(0xFF48495B))
-        px(60f, 126f, 200f, 54f, Color(0xFF6B6572))
-        // Adventurer stepping through the gate onto the trail
-        val heroX = 96f + gateP * 92f
+
+        // Sunlit warm cobblestone courtyard & tufts of morning grass
+        px(0f, 126f, 320f, 54f, Color(0xFF6E6873))
+        px(60f, 126f, 200f, 54f, Color(0xFF8C8288))
+        px(76f, 126f, 168f, 6f, Color(0xFFB3A49D))
+        px(16f, 134f, 18f, 4f, Color(0xFF528C54))
+        px(282f, 142f, 20f, 4f, Color(0xFF528C54))
+
+        // Adventurer stepping out beneath the rising portcullis into the morning air
+        val heroX = 96f + gateP * 116f
         drawAdventurerSprite(x = heroX, y = 104f, velocity = 2.0, clock = t, carryingLantern = false)
     }
 

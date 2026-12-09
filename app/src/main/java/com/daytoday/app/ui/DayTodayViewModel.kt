@@ -122,12 +122,6 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
     private var particleSeq = 0L
     private var lastDistancePersistTimeMs = 0L
     private val finalizeBedtimeMutex = Mutex()
-    private val testPrefs = application.getSharedPreferences("daytoday_test_prefs", Context.MODE_PRIVATE)
-    private var testDayOffsetDays: Long
-        get() = testPrefs.getLong("test_day_offset_days", 0L)
-        set(value) {
-            testPrefs.edit().putLong("test_day_offset_days", value).apply()
-        }
     private val quickBarPrefs = application.getSharedPreferences("daytoday_quick_bar_prefs", Context.MODE_PRIVATE)
     private val pinnedQuickBarIdsFlow = MutableStateFlow(loadInitialQuickBarIds())
     private var dateStreamsJob: Job? = null
@@ -166,8 +160,7 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
      * 4:00 AM still belongs to the prior calendar run before the 4:00 AM fail-safe.
      */
     private fun currentLogicalDate(now: LocalDateTime = LocalDateTime.now()): LocalDate {
-        val base = if (now.hour < 4) now.toLocalDate().minusDays(1) else now.toLocalDate()
-        return base.plusDays(testDayOffsetDays)
+        return if (now.hour < 4) now.toLocalDate().minusDays(1) else now.toLocalDate()
     }
 
     private fun initializeApp() {
@@ -1282,77 +1275,6 @@ class DayTodayViewModel(application: Application) : AndroidViewModel(application
         val loggedCount: Int,
         val removedCount: Int
     )
-
-    /**
-     * Temporary testing helper: seals the current logical day (uncovering a Regional Map
-     * tile if needed and recomputing analytics) and advances the simulated date by +1 day
-     * straight into the next morning's Sanctuary Check-In.
-     */
-    fun advanceToNextDayForTesting() {
-        viewModelScope.launch {
-            finalizeBedtimeMutex.withLock {
-                val state = _uiState.value
-                val currentDateStr = state.currentLogicalDate.ifEmpty { currentLogicalDate().toString() }
-
-                withContext(Dispatchers.IO) {
-                    val existingRun = dao.getRunByDate(currentDateStr) ?: state.activeRun
-                    val tierForCalc = existingRun?.startingTier ?: 3
-                    val finalDistance = when {
-                        state.totalDistance > 0.0 -> state.totalDistance
-                        (existingRun?.totalDistance ?: 0.0) > 0.0 -> existingRun!!.totalDistance
-                        else -> MomentumPhysicsEngine.computeInitialDistance(LocalTime.now(), tierForCalc)
-                    }
-                    val baseRun = existingRun ?: DailyRunEntity(
-                        date = currentDateStr,
-                        dawnTimestamp = System.currentTimeMillis(),
-                        restednessRating = state.draftRestedness,
-                        energyModality = state.draftModality.code,
-                        energyStrength = state.draftStrength,
-                        startingTier = 3,
-                        sleepNotes = state.draftSleepNotes.trim().ifEmpty { null }
-                    )
-                    val existingTiles = dao.getAllMapTiles()
-                    val resolvedTileId = baseRun.exploredTileId ?: run {
-                        val modality = EnergyModality.fromCode(baseRun.energyModality)
-                        val unlocked = RegionalMapGenerator.uncoverNextTile(
-                            existingTiles = existingTiles,
-                            modality = modality,
-                            unlockedOnDate = baseRun.date
-                        )
-                        dao.upsertMapTile(unlocked)
-                        unlocked.id
-                    }
-                    val sealedRun = baseRun.copy(
-                        exploredTileId = resolvedTileId,
-                        returnHomeTimestamp = baseRun.returnHomeTimestamp ?: System.currentTimeMillis(),
-                        totalDistance = finalDistance,
-                        isCompleted = 1,
-                        autoClosed = 0
-                    )
-                    dao.upsertRun(sealedRun)
-                    recomputeAnalyticsInBackground()
-                }
-
-                testDayOffsetDays += 1L
-                val newTodayDate = currentLogicalDate().toString()
-                val newYesterdayDate = currentLogicalDate().minusDays(1).toString()
-                observeDatabaseStreams(newTodayDate, newYesterdayDate)
-                loadInitialRunState(newTodayDate, newYesterdayDate)
-                _uiState.update {
-                    it.copy(
-                        draftSleepNotes = "",
-                        montageProgress = 0f,
-                        bedtimeProgress = 0f,
-                        showMorningCatchUpSheet = false,
-                        showStudyJournalSheet = false,
-                        showBehaviorLibrarySheet = false,
-                        showQuickBarEditorSheet = false,
-                        statusBannerMessage = "Ended $currentDateStr -> Moved to $newTodayDate (test +${testDayOffsetDays}d)"
-                    )
-                }
-            }
-        }
-    }
 
     private suspend fun recomputeAnalyticsInBackground() {
         val runs = dao.getAllRunsAsc()

@@ -63,8 +63,7 @@ fun YesterdayReviewScreen(
     renderer: SceneRenderer,
     onLogYesterdayBehavior: (BehaviorEntity) -> Unit,
     onRemoveYesterdayLog: (logId: String, behaviorId: String) -> Unit,
-    onContinueToDawnCheckIn: () -> Unit,
-    onAdvanceToNextDayForTest: () -> Unit = {}
+    onContinueToDawnCheckIn: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val chronologicalYesterday = remember(state.yesterdayLogs) { state.yesterdayLogs.reversed() }
@@ -352,17 +351,6 @@ fun YesterdayReviewScreen(
                     modifier = Modifier.weight(0.65f)
                 )
             }
-
-            PixelActionButton(
-                text = "[TEST] End Current Day & Move to Next Day >>",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onAdvanceToNextDayForTest()
-                },
-                borderColor = DayTodayColors.WarmAmber,
-                textColor = DayTodayColors.WarmAmber,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
@@ -379,8 +367,7 @@ fun DawnBedroomScreen(
     onOpenCatchUp: () -> Unit,
     onCloseCatchUp: () -> Unit,
     onLogYesterdayBehavior: (BehaviorEntity) -> Unit,
-    onSubmitDawnCheckIn: () -> Unit,
-    onAdvanceToNextDayForTest: () -> Unit = {}
+    onSubmitDawnCheckIn: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -676,17 +663,6 @@ fun DawnBedroomScreen(
                 containerColor = DayTodayColors.GoldTrim.copy(alpha = 0.2f),
                 borderColor = DayTodayColors.GoldTrim,
                 textColor = DayTodayColors.GoldTrim,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            PixelActionButton(
-                text = "[TEST] End Current Day & Move to Next Day >>",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onAdvanceToNextDayForTest()
-                },
-                borderColor = DayTodayColors.WarmAmber,
-                textColor = DayTodayColors.WarmAmber,
                 modifier = Modifier.fillMaxWidth()
             )
         }

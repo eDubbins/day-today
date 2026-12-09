@@ -96,8 +96,7 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                                 renderer = viewModel.sceneRenderer,
                                 onLogYesterdayBehavior = viewModel::logCatchUpBehaviorForYesterday,
                                 onRemoveYesterdayLog = viewModel::removeYesterdayLogById,
-                                onContinueToDawnCheckIn = viewModel::proceedFromYesterdayReviewToDawnCheckIn,
-                                onAdvanceToNextDayForTest = viewModel::advanceToNextDayForTesting
+                                onContinueToDawnCheckIn = viewModel::proceedFromYesterdayReviewToDawnCheckIn
                             )
                             RunPhase.DAWN_CHECKIN -> DawnBedroomScreen(
                                 state = state,
@@ -109,8 +108,7 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                                 onOpenCatchUp = viewModel::returnToYesterdayReview,
                                 onCloseCatchUp = { viewModel.setMorningCatchUpOpen(false) },
                                 onLogYesterdayBehavior = viewModel::logCatchUpBehaviorForYesterday,
-                                onSubmitDawnCheckIn = viewModel::submitDawnCheckIn,
-                                onAdvanceToNextDayForTest = viewModel::advanceToNextDayForTesting
+                                onSubmitDawnCheckIn = viewModel::submitDawnCheckIn
                             )
                             RunPhase.CASTLE_BLUEPRINT -> CastleBlueprintScreen(
                                 state = state,
@@ -149,8 +147,7 @@ fun DayTodayAppRoot(viewModel: DayTodayViewModel) {
                                 onStartBedtime = viewModel::startBedtimeTransition,
                                 onSkipBedtimeMontage = viewModel::skipBedtimeMontage,
                                 onGetBackUpToStudy = viewModel::getBackUpToStudy,
-                                onOpenInsightsTab = { viewModel.selectTab(AppTab.INSIGHTS) },
-                                onAdvanceToNextDayForTest = viewModel::advanceToNextDayForTesting
+                                onOpenInsightsTab = { viewModel.selectTab(AppTab.INSIGHTS) }
                             )
                         }
                     }
